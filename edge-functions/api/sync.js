@@ -26,6 +26,13 @@ const MAX_FAIL = 5;
 const LOCK_MS = 5 * 60 * 1000;
 const MAX_BYTES = 700 * 1024;          // 受限于边缘函数请求体 1MB
 const SESSION_MS = 60 * 24 * 3600 * 1000;   // 登录状态保留 60 天
+/* ==9.15== 增量同步版本戳。
+   病根：v174 之前每次 pull 都把 500KB 的 org/data 整包读出来再整包返给浏览器，
+   教务端 15 秒一轮、看板 30 秒一轮 → 6 天烧掉 10.74GB Blob 传输额度，账号被停。
+   解法：另存一个几十字节的 org/ver，pull 先读它；版本一样就只回个人数据 + 时间，
+   不碰 org/data。数据真变了（谁 push 过 / 跨日结算）版本才变，这时才走完整路径。 */
+const stampVer = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const todayCN  = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
 const MIN_PASS = 8;
 /* ==5.37== 方案A（一人一密发放卡）：学生密码 = by + 6 位随机数字（共 8 位，==5.50== 由 6 位升到 8 位），
    好念好读、发给中小学生记得住；教职账号仍按 MIN_PASS=8。
@@ -2101,14 +2108,32 @@ export async function onRequestPost(context) {
     }
 
     if (action === 'pull') {
+      /* ==9.15== 先比版本戳。一致（且没跨日）就直接 return，
+         一个字节的 org/data 都不读 —— 这是省流量的全部要害。 */
+      const day = todayCN();
+      /* 版本戳是「加速器」不是「必需品」：读它失败就当没有，老路照走，绝不让 pull 挂掉 */
+      let ver = null;
+      try { ver = (await s.get('org/ver', { type: 'json' })) || null; } catch(e){ ver = null; }
+      const since = String(body.since || '');
+      if (ver && ver.v && ver.day === day && since && ver.v === since) {
+        const personal0 = (await s.get(`data/${me.id}`, { type: 'json' })) || {};
+        return json({ ok: true, unchanged: true, ver: ver.v, profile: me, personal: personal0, serverNow: Date.now() });
+      }
+
       const shared = (await s.get('org/data', { type: 'json' })) || {};
       /* ==5.28== 惰性结算：跨日未核销的「待核」在首次读取时落成「缺卡」（见 settlePendingSigns） */
       if (settlePendingSigns(shared, Date.now())) await s.setJSON('org/data', shared);
+      /* 版本号：同一天沿用旧戳（否则每次 pull 都刷新，变成永远"有变化"）；
+         跨日或初次访问才换新戳，保证惰性结算每天至少跑一回。 */
+      const nextVer = (ver && ver.v && ver.day === day) ? ver.v : stampVer();
+      if (!ver || ver.v !== nextVer || ver.day !== day) {
+        try { await s.setJSON('org/ver', { v: nextVer, day }); } catch(e){}
+      }
       const personal = (await s.get(`data/${me.id}`, { type: 'json' })) || {};
       /* serverNow：客户端拿它校正本地时钟偏差，学生看到的倒计时和办公室的钟是同一个 */
       const out = Object.assign({}, filterShared(shared, me));   // 拷一层：filterShared 对教务是原样返回，别把 owner 写进真数据
       out.owner = await ownerCard(s);
-      return json({ ok: true, profile: me, shared: out, personal, serverNow: Date.now() });
+      return json({ ok: true, profile: me, shared: out, personal, serverNow: Date.now(), ver: nextVer });
     }
 
     if (action === 'push') {
@@ -2119,7 +2144,20 @@ export async function onRequestPost(context) {
       const serverShared = (await s.get('org/data', { type: 'json' })) || {};
       const mine = sanitizePush(body.shared, me, serverShared);
       const mergedShared = mergeAll(serverShared, mine);
-      await s.setJSON('org/data', mergedShared);
+      /* ==9.15== 真有变化才写盘 + 换版本戳。以前 init() 里「先 pull 再 push」
+         每次都白写一遍 500KB，写一次就是一次 Blob 传输量；没变化就只读现有戳。 */
+      const changed = JSON.stringify(mergedShared) !== JSON.stringify(serverShared);
+      let ver;
+      if (changed){
+        await s.setJSON('org/data', mergedShared);
+        ver = stampVer();
+        try { await s.setJSON('org/ver', { v: ver, day: todayCN() }); } catch(e){}
+      } else {
+        let cur = null;
+        try { cur = (await s.get('org/ver', { type: 'json' })) || null; } catch(e){ cur = null; }
+        ver = (cur && cur.v) ? cur.v : stampVer();
+        if (!cur || !cur.v) { try { await s.setJSON('org/ver', { v: ver, day: todayCN() }); } catch(e){} }
+      }
 
       const mergedPersonal = mergeAll((await s.get(`data/${me.id}`, { type: 'json' })) || {}, body.personal || {});
       await s.setJSON(`data/${me.id}`, mergedPersonal);
@@ -2128,7 +2166,7 @@ export async function onRequestPost(context) {
          少一次就得多等一轮拉取，学生端那三处落款会短暂露真名。 */
       const out = Object.assign({}, filterShared(mergedShared, me));
       out.owner = await ownerCard(s);
-      return json({ ok: true, profile: me, shared: out, personal: mergedPersonal });
+      return json({ ok: true, profile: me, shared: out, personal: mergedPersonal, ver });
     }
 
     return json({ error: '未知操作' }, 400);

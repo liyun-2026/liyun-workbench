@@ -13,9 +13,10 @@
 #      服务端在写任何数据之前就把它拒掉（sync.js doSignInner：codeCheck →
 #      BADCODE 400 直接 return，org/data 零写入）。拿到结构化拒绝 =
 #      打卡通道活着、逻辑正常、耗时可信，且**绝不污染真实打卡数据**（绝不真打卡）。
-#   ④ OVERALL 语义（最终口径）：FAIL 只有三条 ——
-#      服务不可用（首页非200/hello异常/标题或解析异常）/ 打卡高峰探针失败 / SSL 剩≤10天。
-#      探针在非高峰期的任何问题（慢、失败、超时）一律只 [提示]。
+#   ④ OVERALL 语义（最终口径）：FAIL 只有四条 ——
+#      服务不可用（首页非200/hello异常/标题或解析异常）/ 打卡高峰探针失败 /
+#      登录接口 5xx（服务端存储或数据库异常，任何时段都算，不看高峰窗口）/ SSL 剩≤10天。
+#      探针在非高峰期的「慢、超时」一律只 [提示]。
 #   ⑤ 高峰窗口：配置文件 ~/Desktop/砺蕴教务系统/.health-config.json（可选），
 #      格式 {"peakWindows": ["11:30-13:30","17:30-19:00"]}；当前时刻落在窗口内时
 #      探针措辞加「高峰期」前缀，探针失败（含凭据失效导致探针跑不成）→ [严重]+FAIL+ALERT。
@@ -207,6 +208,7 @@ fi
 # 判定（OVERALL 只认「打卡高峰探针失败」这一条新指标）：
 #   BADCODE/EXPIRED     = 探针成功；≤2s [正常]、2~5s [提示]、>5s 视同失败；
 #   凭据登录失败(AUTH)  = 巡检账号过期 → 非高峰 [提示]，高峰 [严重] FAIL+ALERT（巡检瞎了）；
+#   登录接口 5xx(SERVER) = 服务端存储/数据库异常 → 任何时段 [严重] FAIL+ALERT（学生登录不了）；
 #   请求失败/超时/异常  → 非高峰 [提示]，高峰 [严重] FAIL+ALERT。
 PROBE_RES=$(HC_DOMAIN="$DOMAIN" HC_CRED="$CRED_FILE" python3 -c '
 import json, os, time, urllib.request, urllib.error
@@ -244,6 +246,11 @@ if not tok:
     if s1 == 0:
         out["net"] = True; out["err"] = (j1 or {}).get("error", "连接失败"); out["ms"] = round(t1)
         print(json.dumps(out)); raise SystemExit
+    # 服务端 5xx ≠ 凭据失效：登录接口自己挂了（存储/数据库异常），任何时段都该判失败，
+    # 否则会被当成「巡检账号过期」只提示，OVERALL 假绿（2026-11-28 存储 403 事故教训）
+    if s1 >= 500:
+        out["server"] = True; out["err"] = (j1 or {}).get("error", f"HTTP {s1}"); out["ms"] = round(t1)
+        print(json.dumps(out)); raise SystemExit
     out["auth"] = True; out["err"] = (j1 or {}).get("error", f"HTTP {s1}"); out["ms"] = round(t1)
     print(json.dumps(out)); raise SystemExit
 # 凭据防呆：stu_user 必须是学生号（有 studentId）——配错成教务号的话，
@@ -272,11 +279,14 @@ import sys, json, os
 d = json.loads(os.environ["HC_PR"])
 if d.get("err") == "NO_STU_CRED": print("skip")
 elif d.get("net"): print("fail")
+elif d.get("server"): print("server")
 elif d.get("auth"): print("auth")
 elif d.get("ok"): print("ok")
 else: print("fail")' 2>/dev/null)
   PROBE_MS=$(printf '%s' "$PROBE_RES" | HC_PR="$PROBE_RES" python3 -c 'import sys,os,json;print(json.loads(os.environ["HC_PR"]).get("ms",0))' 2>/dev/null)
   PROBE_NOTE=$(printf '%s' "$PROBE_RES" | HC_PR="$PROBE_RES" python3 -c 'import sys,os,json;print(json.loads(os.environ["HC_PR"]).get("err","") or "")' 2>/dev/null)
+  # 服务端错误体常是多行 XML，压成一行、砍掉 <Error> 正文并截断，避免整段报错灌进报表
+  PROBE_NOTE=$(printf '%s' "$PROBE_NOTE" | tr '\n\r\t' '   ' | sed -E 's/ *- *<\?xml.*$//; s/ +/ /g' | cut -c1-150)
 fi
 
 case "$PROBE_KIND" in
@@ -301,6 +311,11 @@ case "$PROBE_KIND" in
     else
       out+=("[正常] ${peak_tag}打卡通道探针 ${PROBE_MS}ms（错误码预期拒绝，零数据写入）")
     fi
+    ;;
+  server)
+    ok=0   # 登录接口 5xx 属服务端硬故障，任何时段都判失败，不受高峰窗口约束
+    out+=("[严重] 登录接口 5xx（${PROBE_NOTE}，${PROBE_MS}ms）——学生此刻登录不了、打不上卡，立即处理")
+    out+=("ALERT 类型=登录接口5xx 原因=服务端存储/数据库异常，非巡检凭据问题（与错误密码同样报错即可确认）")
     ;;
   auth)
     if [ "$PEAK" = "1" ]; then ok=0

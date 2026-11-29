@@ -18311,7 +18311,21 @@ const Sync = {
     this._busy = true;
     this.status('同步中');
     try {
-      const j = await this.call('pull');
+      /* ==9.15== 带上本地已知的版本戳。服务端一轮比对就决定要不要给整包 */
+      const j = await this.call('pull', { since: Store.get('_syncVer') || '' });
+      if (j.ver) Store.set('_syncVer', j.ver);
+      /* 云端这段时间没变：服务端只回了个人数据 + 时钟（几百字节）。
+         合一下就收工，不合并 shared、不重绘 —— 这才是省流量的关键。 */
+      if (j.unchanged){
+        const np = Store.mergeRemote(j.personal || {});
+        if (j.profile) Auth._me = j.profile;
+        Store.set('_syncAt', Date.now());
+        this.status('已同步');
+        UI.staleBar(false);
+        if (np) App.refreshDots();
+        if (loud) UI.toast('已是最新');
+        return;
+      }
       let n = Store.mergeRemote(j.shared || {});
       n += Store.mergeRemote(j.personal || {});
       if (j.profile) Auth._me = j.profile;
@@ -18365,6 +18379,8 @@ const Sync = {
     try {
       const { shared, personal } = this.split();
       const j = await this.call('push', { shared, personal });
+      /* ==9.15== 服务端换了版本戳就存下来，下一轮 pull 才认得出「没变化」 */
+      if (j.ver) Store.set('_syncVer', j.ver);
       if (j.shared || j.personal) Store.mergeRemote(Object.assign({}, j.shared || {}, j.personal || {}));
       Store.set('_syncAt', Date.now());
       this.status('已同步');
