@@ -10387,7 +10387,11 @@ const Schedule = {
     const cols = this.dateCols(), ps = this.periods();
     const items = Store.list('schedule').filter(x => (x.kind || 'big') === 'big');
     const names = this.gridBlocks(items);
-    const orphN = items.filter(x => !this._resolveP(x, ps)).length;
+    /* ==9.16== 失联课统计要排掉「整格事」（考试/休息/模拟/班会…）。
+       它们本来就不该有 periodId，渲染时走 allday 色块分支，显示完全正常；
+       以前没排除 → 11-28「一模考试」那两条一直让页面顶部挂着「有 2 条课没挂上节次」，
+       看着像课表坏了。 */
+    const orphN = items.filter(x => !this._resolveP(x, ps) && !this._isRitual(x)).length;
     let html = orphN ? `<div class="orphan-hint">⚠️ 有 ${orphN} 条课没挂上节次（改作息留下的失联课，下面用「未排节次」标出）。<a href="javascript:void(0)" onclick="App.go('hours')">去「课时统计」重新上传你的课表文件</a>可整表一次理顺。</div>` : '';
     html += '<table class="sgrid sgclass"><thead><tr><th class="corner">班级</th><th class="corner">时段</th><th class="corner">节次 / 时间</th>';
     cols.forEach(c => { html += `<th><div class="gd">${c.date.slice(5)}</div><div class="gw">周${c.wd}</div></th>`; });
