@@ -157,11 +157,13 @@ try {
     Att.write(${JSON.stringify(setup.a)}, '正常');     // 甲 由迟到改正常
     await new Promise(r => setTimeout(r, 200));
     const att = Store.list('quant_log').filter(x => x._src === 'att' && x.clsId === ${JSON.stringify(setup.cid)});
-    return { n: att.length, labels: att.map(x => x.label).sort().join(','), score: Quant.score(${JSON.stringify(setup.cid)}) };
+    return { n: att.length, labels: att.map(x => x.label).sort().join(','), score: Quant.score(${JSON.stringify(setup.cid)}), all: Quant.scoreAll(${JSON.stringify(setup.cid)}) };
   })()`);
-  console.log('   剩余自动记录：', s4.labels, '｜总分', s4.score);
+  console.log('   剩余自动记录：', s4.labels, '｜本周班分', s4.score, '｜历史累计', s4.all);
   ok(s4.n === 2 && s4.labels === '事假,事假', '甲的迟到记录已被撤销，只剩两条事假（今天+集训日）');
-  ok(s4.score === 96, '总分回到 96（100−2−2）');
+  /* ==11.29== 量化改周结：08-01 那条属于别的周，不进本周班分；累计分照样留着 */
+  ok(s4.score === 98, '本周班分 98（只看本周这一笔：100−2）');
+  ok(s4.all === 96, '历史累计 96（100−2−2，跨周不丢账）');
 
   console.log('\n=== 结果：通过 ' + pass + ' / 失败 ' + fail + ' ===');
   if (fail) process.exitCode = 1;

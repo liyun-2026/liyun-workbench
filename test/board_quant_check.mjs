@@ -87,8 +87,10 @@ try {
     let u = Date.now();
     const add = (cls, label, delta, d) => Store.upsert('quant_log',
       { id: Util.uid(), clsId: cls.id, date: d || today, label, delta, _u: (u += 1000) });
-    /* ==5.71== 故意掺几条**昨天**的流水：屏上只许出今天的，但班分仍要算全 */
-    const Y = '2026-11-24';
+    /* ==5.71== 故意掺几条**同周但不是今天**的流水：屏上只许出今天的，但班分要算全。
+       ==11.29== 不能再写死日期（周结后跨周就翻车）：取本周周一，今天是周一就取周二。 */
+    const ws = Quant.weekStart();
+    const Y = ws === today ? Util.dateOf(new Date(new Date(ws + 'T00:00:00').getTime() + 86400000)) : ws;
     add(c1, '全勤', 30); add(c1, '教室卫生与安全排查 合格', 10);
     add(c1, '迟到（10 分钟内 2 分/分钟）', -2); add(c1, '作业未交', -2);
     add(c1, '课堂违纪', -3, Y);
@@ -131,8 +133,24 @@ try {
   t('扣分项都带负号（−）', (q6.m || []).every(x => x.indexOf('−') > 0), JSON.stringify(q6.m));
   t('长名目压短了（卫生那句不带「与安全排查」）', !(q6.p || []).join('').includes('与安全排查'), JSON.stringify(q6.p));
   t('加分金色 / 扣分朱红（两栏不同色）', q6.pColor && q6.mColor && q6.pColor !== q6.mColor, q6.pColor + ' vs ' + q6.mColor);
-  t('班分仍是累计（含昨天的账）：06班 169 / 05班 133', q6.v === '169' && q5.v === '133', q6.v + ' / ' + q5.v);
+  /* ==11.29== 量化改周结：班分 = 本周（周一~周日）100 + 本周流水。
+     测试造的「昨天」那笔在同周内，所以照旧算进班分；跨周的账另有一段专门验。 */
+  t('班分按周算（同周的昨天也算）：06班 169 / 05班 133', q6.v === '169' && q5.v === '133', q6.v + ' / ' + q5.v);
   t('行没有被撑爆（无溢出）', d.every(x => !x.over), JSON.stringify(d.map(x => x.h)));
+
+  /* 跨周的旧账：上周那笔 +50 不能进本周班分，但历史累计看得见 */
+  const xw = await cdp.eval(`(async () => {
+    const c6 = Store.list('classes').find(c => c.name === '考前06班');
+    const ws = Quant.weekStart();
+    const pv = Util.dateOf(new Date(new Date(ws + 'T00:00:00').getTime() - 86400000));
+    Store.upsert('quant_log', { id: Util.uid(), clsId: c6.id, date: pv, label: '上周全勤', delta: 50, _u: Date.now() });
+    Board.paintQuant();
+    await new Promise(r => setTimeout(r, 250));
+    const row = [...document.querySelectorAll('#bdQuant .bd-q')].find(e => e.querySelector('.bd-q-n').textContent.trim() === '考前06班');
+    return { v: row ? row.querySelector('.bd-q-v').textContent.trim() : '', all: Quant.scoreAll(c6.id), pv, ws };
+  })()`);
+  t('跨周旧账不进本周班分（上周 +50 不算），历史累计仍看得到 219',
+    xw.v === '169' && xw.all === 219, JSON.stringify(xw));
 
   /* 2 个班 / 1600×900 的成品图（生产就是这个规模） */
   const snap = async (name) => {

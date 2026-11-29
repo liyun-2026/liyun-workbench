@@ -4656,8 +4656,8 @@ var Icon = {
     <!-- ==== 功能：晚自习 END ==== -->
 
     <!-- ==== 功能：量化 START ====
-         以班级为单位计分（每班起始 100 分），加减分只记「名目 + 分值」，
-         不落到具体学生头上 —— 公示时只公布班级总分和原因。 -->
+         以班级为单位计分（每班每周一 100 分起，周结），加减分只记「名目 + 分值」，
+         不落到具体学生头上 —— 公示时只公布班级本周班分和原因。 -->
     <section class="page" id="page-quant">
       <div class="page-title">量化</div>
       <div class="row">
@@ -14106,7 +14106,8 @@ const Note = {
 
 
 /* ==== 功能：量化 START ====
-   以班级为单位：每班起始 100 分，加减分记流水（名目 + 分值），不挂学生姓名。
+   以班级为单位：每班每周一 100 分起、周日收账（周结），加减分记流水（名目 + 分值），不挂学生姓名。
+   班分 Quant.score(clsId, date) = 100 + 那一周内的流水；跨周自动回到 100。
    流水存在 quant_log；快捷按钮由设置页「量化细则」里 key 以 cls: 开头的条目驱动。
    compute() 仍保留：考勤/作业/晚自习按学生自动算的那套，供学员档案用。 */
 const Quant = {
@@ -14129,12 +14130,13 @@ const Quant = {
     this.renderRecap();
   },
 
-  /* 统计区间的两个日期框：空则填今天（不再用「本周/本月」，集训、周末课不按日历走） */
+  /* 统计区间的两个日期框：空则填「本周」（周一 ~ 周日）。
+     量化已改周结，默认就给人看这一周；要翻旧账自己改日期。 */
   fillRange(){
     const f = document.getElementById('qFrom'), t = document.getElementById('qTo');
-    const today = Util.today();
-    if (f && !f.value) f.value = today;
-    if (t && !t.value) t.value = today;
+    const week = this.weekRange();
+    if (f && !f.value) f.value = week.from;
+    if (t && !t.value) t.value = week.to;
   },
 
   _cls(){
@@ -14143,7 +14145,7 @@ const Quant = {
 
   pickCls(v){ Store.set('_qCls', v); this.render(); },
 
-  /* ── 总分卡：班名 + 大数字（100 + 全部流水） + 本期原因汇总 ── */
+  /* ── 总分卡：班名 + 本周大数字（本周 100 + 本周流水） + 本期原因汇总 ── */
   renderScore(){
     const el = document.getElementById('qScoreCard');
     const clsId = this._cls();
@@ -14154,13 +14156,17 @@ const Quant = {
     const cls = Store.list('classes').find(c => c.id === clsId);
     const { from, to } = this.range();
     const period = this.logFor(clsId, from, to);
-    const total = this.score(clsId);
+    const week = this.weekRange();
+    const total = this.score(clsId);          // 本周班分
+    const all = this.scoreAll(clsId);         // 历史累计（只作参考）
     const delta = period.reduce((s, x) => s + (Number(x.delta) || 0), 0);
     const reasons = this.reasonText(period);
+    const no = this.weekNo();
     el.innerHTML = `
-      <div class="hero num" style="display:flex;align-items:baseline;gap:10px">${total}<span class="unit" style="margin-left:0">${Util.esc(cls ? cls.name : '')} · 总分</span></div>
-      <p class="hint" style="margin:2px 0 10px">起始 100 分 · ${from} ~ ${to} 这段${delta ? `变化 <b style="color:${delta > 0 ? '#c25650' : '#2e7d4f'}">${delta > 0 ? '+' : ''}${delta}</b> 分` : '没有加减分'}</p>
-      <p class="hint" style="margin:2px 0 10px">这个总分只算老师手动加减分；学生档案里的个人量化另含考勤折算（迟到 / 请假按细则自动算），两边口径不同。</p>
+      <div class="hero num" style="display:flex;align-items:baseline;gap:10px">${total}<span class="unit" style="margin-left:0">${Util.esc(cls ? cls.name : '')} · 本周班分</span></div>
+      <p class="hint" style="margin:2px 0 10px">第 ${no} 周（${this.md(week.from)} ~ ${this.md(week.to)}）· <b style="font-weight:500">每周一 0 点自动回到 100 分</b> · 历史累计 ${all} 分</p>
+      <p class="hint" style="margin:2px 0 10px">下面流水按 ${from} ~ ${to} 统计${delta ? `，这段变化 <b style="color:${delta > 0 ? '#c25650' : '#2e7d4f'}">${delta > 0 ? '+' : ''}${delta}</b> 分` : '，这段没有加减分'}。</p>
+      <p class="hint" style="margin:2px 0 10px">这个班分只算老师手动加减分；学生档案里的个人量化另含考勤折算（迟到 / 请假按细则自动算），两边口径不同。</p>
       ${reasons ? `<p style="margin:0;line-height:1.8"><b style="font-weight:500">加扣分原因：</b>${reasons}</p>` : ''}`;
   },
 
@@ -14241,7 +14247,48 @@ const Quant = {
       .sort((a, b) => (b.date + (b._u || 0)) - (a.date + (a._u || 0)));
   },
 
-  score(clsId){
+  /* ── 周结：周一 00:00 起算、周日 23:59 收账，周一 0 点自动回到 100 ──
+     主理人 2026-11-29：「整个打卡周期以及量化计算的周期调整为一周」。
+     第 1 周的周一 = 集训开营那周的周一（2026-11-23），存在 _campW1；
+     换一期集训时把 _campW1 改成新一期的周一即可，周次会重新从第 1 周数。 */
+  CAMP_W1: '2026-11-23',
+  weekStart(d){
+    const s = d || Util.today();
+    const dt = new Date(s + 'T00:00:00');
+    if (isNaN(dt.getTime())) return s;
+    dt.setDate(dt.getDate() - ((dt.getDay() + 6) % 7));      // 周一 = 0
+    return Util.dateOf(dt);
+  },
+  weekRange(d){
+    const from = this.weekStart(d);
+    const dt = new Date(from + 'T00:00:00');
+    dt.setDate(dt.getDate() + 6);
+    return { from, to: Util.dateOf(dt) };
+  },
+  campW1(){
+    const w1 = Store.get('_campW1');
+    if (w1) return w1;
+    if (Auth.canEdit()){ try { Store.set('_campW1', this.CAMP_W1); } catch(e){ /* 写不进去也照样算 */ } }
+    return this.CAMP_W1;
+  },
+  weekNo(d){
+    const a = new Date(this.weekStart(d) + 'T00:00:00');
+    const b = new Date(this.campW1() + 'T00:00:00');
+    if (isNaN(a.getTime()) || isNaN(b.getTime())) return 1;
+    return Math.max(1, Math.round((a - b) / 604800000) + 1);
+  },
+  md(d){ return `${+d.slice(5, 7)}/${+d.slice(8, 10)}`; },
+
+  /** 班分 = 本周（那一周）100 + 本周加减分；传 date 就按那天所在的周算 */
+  score(clsId, date){
+    const { from, to } = this.weekRange(date);
+    return 100 + Store.list('quant_log')
+      .filter(x => x.clsId === clsId && !x._d && x.date >= from && x.date <= to)
+      .reduce((s, x) => s + (Number(x.delta) || 0), 0);
+  },
+
+  /** 历史累计：起始 100 + 全部流水（只在教务页做副行参考，看板/学生端不用） */
+  scoreAll(clsId){
     return 100 + Store.list('quant_log')
       .filter(x => x.clsId === clsId && !x._d)
       .reduce((s, x) => s + (Number(x.delta) || 0), 0);
@@ -14278,7 +14325,8 @@ const Quant = {
     const reasons = this.agg(period).map(a =>
       `${a.label}${a.n > 1 ? `(${a.n}次)` : ''}${a.total > 0 ? '+' : ''}${a.total}分`
     ).join('，');
-    return `${cls.name}：${this.score(clsId)}\n加扣分原因：${reasons}`;
+    const week = this.weekRange(to);
+    return `${cls.name}：第 ${this.weekNo(to)} 周班分 ${this.score(clsId, to)}（本周 ${this.md(week.from)}~${this.md(week.to)}，周一 100 起）\n加扣分原因：${reasons}`;
   },
 
   /* ── 记录列表 ── */
@@ -19588,16 +19636,20 @@ const StuQuant = {
     if (head){
       if (!clsId){ head.innerHTML = '<div class="empty">还没有关联到班级</div>'; }
       else {
+        /* ==11.29== 量化改周结：班分只看这一周，周一 0 点自动回到 100 */
+        const week = Quant.weekRange();
         const total = Quant.score(clsId);
         const logs = Store.list('quant_log').filter(x => x.clsId === clsId);
-        const recent = logs.filter(x => !x._d).sort((a,b) => (b.date||'') < (a.date||'') ? -1 : 1).slice(0, 3);
+        const recent = logs.filter(x => !x._d && x.date >= week.from && x.date <= week.to)
+          .sort((a,b) => (b.date||'') < (a.date||'') ? -1 : 1).slice(0, 3);
         head.innerHTML = `
           <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap">
             <div class="hero">${total}</div>
-            <span class="hint" style="margin:0">分 · ${Util.esc(Util.clsName(clsId))}（起始 100）</span>
+            <span class="hint" style="margin:0">分 · ${Util.esc(Util.clsName(clsId))} · 本周班分</span>
           </div>
-          <p class="hint" style="font-size:13.5px;color:var(--text)">这是<b>班级</b>的总分（100 + 全班所有加减分）；下面「我的加扣分」只算<b>你自己</b>那几条 —— 两个数本来就不一样，别拿个人分跟班分比。</p>
-          <p class="hint">${recent.length ? '最近：' + recent.map(x => `${x.date.slice(5)} ${Util.esc(x.label)} ${x.delta > 0 ? '+' : ''}${x.delta}`).join(' · ') : '这个班还没有加减分记录'}</p>`;
+          <p class="hint" style="font-size:13.5px;color:var(--text)">第 ${Quant.weekNo()} 周（${Quant.md(week.from)} ~ ${Quant.md(week.to)}）· <b>每周一 0 点自动回到 100 分</b>。</p>
+          <p class="hint" style="font-size:13.5px;color:var(--text)">这是<b>班级</b>这一周的班分（周一 100 + 本周全班加减分）；下面「我的加扣分」只算<b>你自己</b>那几条 —— 两个数本来就不一样，别拿个人分跟班分比。</p>
+          <p class="hint">${recent.length ? '本周：' + recent.map(x => `${x.date.slice(5)} ${Util.esc(x.label)} ${x.delta > 0 ? '+' : ''}${x.delta}`).join(' · ') : '这个班本周还没有加减分记录'}</p>`;
       }
     }
 
@@ -19616,10 +19668,11 @@ const StuQuant = {
 
       if (this.isOfficer()){
         let rows = [];
-        try { rows = Quant.compute(clsId, '1970-01-01', Util.today()); } catch(e){ rows = []; }
+        const wk = Quant.weekRange();
+        try { rows = Quant.compute(clsId, wk.from, wk.to); } catch(e){ rows = []; }
         rows = rows.filter(r => r && r.name).sort((a, b) => b.score - a.score);
         box.innerHTML = `
-          <p class="hint" style="margin:0 0 10px">你是<b>${Util.esc(title)}</b> —— 下面是全班每位同学的加扣分（从高到低）。</p>
+          <p class="hint" style="margin:0 0 10px">你是<b>${Util.esc(title)}</b> —— 下面是本周（${Quant.md(wk.from)} ~ ${Quant.md(wk.to)}）全班每位同学的加扣分，从高到低。</p>
           ${rows.length ? rows.map(r => {
             const ps = partList(r.parts);
             return `<div class="item" style="flex-direction:column;align-items:stretch">
@@ -19636,8 +19689,9 @@ const StuQuant = {
       }
 
       let me = null;
+      const wk = Quant.weekRange();
       try {
-        const rows = Quant.compute(clsId, '1970-01-01', Util.today());
+        const rows = Quant.compute(clsId, wk.from, wk.to);
         const r0 = Stu.rec();
         me = rows.find(x => x.name === (r0 && r0.name)) || rows[0] || null;
       } catch(e){ me = null; }
@@ -19659,9 +19713,9 @@ const StuQuant = {
       box.innerHTML = `
         <div style="display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:6px">
           <b class="num" style="font-size:24px">${me.score > 0 ? '+' : ''}${me.score}</b>
-          <span class="hint" style="margin:0">分 · ${Util.esc(r ? r.name : '')}</span>
+          <span class="hint" style="margin:0">分 · ${Util.esc(r ? r.name : '')} · 本周</span>
         </div>
-        <p class="hint" style="margin:0 0 8px">这一栏只算<b>你自己</b>的加减分，跟上面的班级总分不是一回事（班分是全班合在一起的）。<br>全勤、卫生这些是<b>班级层面</b>的，算在班分里，分值看下面「量化细则」的「班级」那段。</p>
+        <p class="hint" style="margin:0 0 8px">这一栏只算<b>你本周</b>的加减分，每周一 0 点清零重记；跟上面的班级本周班分不是一回事（班分是全班合在一起的）。<br>全勤、卫生这些是<b>班级层面</b>的，算在班分里，分值看下面「量化细则」的「班级」那段。</p>
         ${counted.map(x => {
           const v = this.valText(x.score);
           return `<div class="sq-rule${x.n ? '' : ' dim'}">` +
@@ -22180,9 +22234,10 @@ const Board = {
     const rows = Util.realClasses()
       .map(c => {
         /* ==5.71== 只列**当天**的加减分（主理人 2026-11-25：「看板端量化细则只显示当天的就好」）。
-           班分 Quant.score 仍是累计总分，行内理由只解释「今天这一笔」，跨天的旧账不往屏上搬。 */
+           ==11.29== 班分改周结：Quant.score(c.id, D) 取 D 那天所在周的班分（周一 100 起），
+           行内理由仍只解释「今天这一笔」，跨天的旧账不往屏上搬。 */
         const logs = Store.list('quant_log').filter(x => x && !x._d && x.clsId === c.id && x.date === D);
-        return { name: c.name || '', v: Quant.score(c.id), plus: merge(logs, 1), minus: merge(logs, -1) };
+        return { name: c.name || '', v: Quant.score(c.id, D), plus: merge(logs, 1), minus: merge(logs, -1) };
       })
       .sort((a, b) => b.v - a.v).slice(0, 5);
     /* ==5.54== 只有 2 个班时把行撑满整块高度、字放大；3 个班以上回落紧凑密度。

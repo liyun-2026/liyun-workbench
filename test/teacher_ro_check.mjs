@@ -187,9 +187,10 @@ try{
       chip:[...document.querySelectorAll('#qBtns .chip')].length, del:[...document.querySelectorAll('#qLogBody .del')].length,
       custom:visSel('button[onclick*="addCustom"]') };})()`);
   /* 总分数字本身在 B 段测试里被本地假流水抬高过（服务端已丢弃，见 B2）——
-     这里只断言「班名 + 数字 + 流水在」；服务端口径以 B2 为准 */
-  ok('C7 量化：总分卡有班名与数字、快捷按钮变只读 chip、流水无撤销、记一笔隐藏',
-    r.scoreTxt.includes('总分') && /\d{3}/.test(r.scoreTxt) && r.scoreTxt.includes('砺蕴一班') &&
+     这里只断言「班名 + 数字 + 流水在」；服务端口径以 B2 为准。
+     ==11.29== 量化改周结，卡片标题从「总分」变「本周班分」。 */
+  ok('C7 量化：本周班分卡有班名与数字、快捷按钮变只读 chip、流水无撤销、记一笔隐藏',
+    r.scoreTxt.includes('本周班分') && /\d{3}/.test(r.scoreTxt) && r.scoreTxt.includes('砺蕴一班') &&
     r.btns===0 && r.chip>0 && r.del===0 && !r.custom, JSON.stringify(r));
 
   await cdp.eval(`App.go('roster')`); await sleep(900);
