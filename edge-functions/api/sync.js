@@ -2162,11 +2162,11 @@ export async function onRequestPost(context) {
       const mergedPersonal = mergeAll((await s.get(`data/${me.id}`, { type: 'json' })) || {}, body.personal || {});
       await s.setJSON(`data/${me.id}`, mergedPersonal);
 
-      /* 推完的回应也要带上身份卡：客户端是拿这一份合并进本地的，
-         少一次就得多等一轮拉取，学生端那三处落款会短暂露真名。 */
-      const out = Object.assign({}, filterShared(mergedShared, me));
-      out.owner = await ownerCard(s);
-      return json({ ok: true, profile: me, shared: out, personal: mergedPersonal, ver });
+      /* ==9.15== 只回版本戳 + 机构身份卡，不再把 395KB 整包回给客户端。
+         push 的发起方本地本来就是最新的，它要的只是「推上去了」这个确认；
+         别的端的新改动由下一轮 pull 带回去（那一步已经是增量了）。
+         owner 必须留着：学生端三处落款靠它把老师真名换成机构名。 */
+      return json({ ok: true, profile: me, ver, owner: await ownerCard(s) });
     }
 
     return json({ error: '未知操作' }, 400);

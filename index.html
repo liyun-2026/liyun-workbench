@@ -18379,8 +18379,10 @@ const Sync = {
     try {
       const { shared, personal } = this.split();
       const j = await this.call('push', { shared, personal });
-      /* ==9.15== 服务端换了版本戳就存下来，下一轮 pull 才认得出「没变化」 */
+      /* ==9.15== 服务端换了版本戳就存下来，下一轮 pull 才认得出「没变化」。
+         push 的回应不再带整包，只带机构身份卡（学生端落款要靠它把真名换掉） */
       if (j.ver) Store.set('_syncVer', j.ver);
+      if (j.owner) Store.mergeRemote({ owner: j.owner });
       if (j.shared || j.personal) Store.mergeRemote(Object.assign({}, j.shared || {}, j.personal || {}));
       Store.set('_syncAt', Date.now());
       this.status('已同步');
