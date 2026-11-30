@@ -1259,6 +1259,11 @@ async function doSignInner(s, me, body) {
   }
 
   await s.setJSON('org/data', data);
+  /* ==9.20== 打卡也必须升版本戳。v180 只补了变量名叫 `d` 的那 8 处，
+     doSign 这里用的是 `data`，漏了 —— 后果是：学生打完卡，服务端确实存进去了，
+     但教务端/看板 pull 时版本没变，服务端回「没变化」不返数据，
+     于是**主理人那边一直显示没打**（2026-12-01 早高峰现场，学生说打了、老师看不到）。 */
+  await bumpVer(s);
 
   /* ==5.28== ② 写后核对（跨隔离体保险）：rec.recvAt === now 是本请求的指纹。
      回读后自己那条不在 = 被另一个隔离体的并发写冲掉 —— 把打卡记录、
@@ -1281,6 +1286,7 @@ async function doSignInner(s, me, body) {
       }
     }
     await s.setJSON('org/data', back);
+    await bumpVer(s);
   }
 
   /* ==5.66== 把刚写好的那条 sign 记录一起回给客户端：
@@ -1314,6 +1320,7 @@ async function doDraw(s, me, body) {
   };
   data.exam_draws = arr.filter(x => !(x && x.name === name)).concat([item]);
   await s.setJSON('org/data', data);
+  await bumpVer(s);
   return json({ ok: true, draw: item });
 }
 
