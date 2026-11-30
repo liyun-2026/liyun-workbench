@@ -6806,6 +6806,23 @@ const Health = {
   _timer: null,
 
   last(){ return Store.get(this.KEY, null); },
+
+  /* ==9.17== 读巡检记录一律过这一关。
+     2026-11-30 实锤：这台机器的 `_health` 是一条**缺 items 的残缺记录**（老版本留下的形状），
+     paintBadge 里 `rec.items.concat(...)` 直接抛 TypeError，而它正好横在 Settings.render 中间 ——
+     设置页从「教师管理」之后的语句全没执行，于是「学生换设备密钥」「演示账号」「系统工作号」
+     三张卡整块消失，左侧目录点「换设备密钥」跳到一个零高度的隐藏 div，
+     表现就是「点了没反应、根本找不到这功能」。
+     一条格式不对的巡检记录，不该有能力掐断别的模块的渲染 → 形状不对就当「还没查过」，
+     用户点一次「立即巡检」就会重写成正确形状。 */
+  safe(){
+    const r = this.last();
+    if (!r || typeof r !== 'object') return null;
+    if (!Array.isArray(r.items) || !Array.isArray(r.dues)) return null;
+    if (typeof r.level !== 'string') return null;
+    return r;
+  },
+
   hist(){ return Store.get(this.HIST, []); },
   autoCfg(){ return Store.get(this.CFG, 'open'); },
 
@@ -7182,7 +7199,7 @@ const Health = {
 
   /** 徽章 + 那一句结论：巡检页和设置页共用同一份，永远跟着最近一次结果 */
   paintBadge(){
-    const rec = this.last();
+    const rec = this.safe();
     const txt = rec ? (this.LEVEL_ICON[rec.level] + ' ' + this.LEVEL_TEXT[rec.level]) : '还没巡检';
     const col = rec ? this.LEVEL_COLOR[rec.level] : 'var(--txt-dim)';
     for (const id of ['healthBadge','healthSetBadge']){
@@ -7216,7 +7233,7 @@ const Health = {
   },
 
   render(){
-    const rec = this.last();
+    const rec = this.safe();
     const net   = document.getElementById('healthNet');
     const res   = document.getElementById('healthRes');
     const loc   = document.getElementById('healthLocal');
@@ -17052,7 +17069,11 @@ const Settings = {
        卡片既然点了没用就别露出来。用户当场选了「改代码，把卡也收起来」。 */
     show('healthCard', Auth.isSuper() || Auth.isOffice());
     show('slotCard', staff);         // 考勤时段也只有教务端配
-    Health.paintBadge();             // 无论在哪一页，设置里的那句话都跟着最新一次结果走
+
+    /* ==9.17== 「巡检徽标」从这一句挪到本段最后（见下方 try/catch）。
+       它原来横在这里，`_health` 是残缺记录时 paintBadge 抛 TypeError，
+       于是**它下面所有 show() 全不执行** —— 「学生换设备密钥」「演示账号」「系统工作号」
+       三张卡整块消失，用户以为功能没了。卡片显隐是骨架，巡检只是一句徽标，不能反过来被它挡住。 */
 
     /* ==5.39== 密钥卡显隐收口成 ACCT_OPS 三档（super/office/admin）：原来用 staff 判断
        —— both 也是 staff，卡片可见但服务端 ACCT_OPS 不含 both，点「一键生成」必 403。
@@ -17067,6 +17088,9 @@ const Settings = {
       show('sysMigBtn', Auth.isSuper());
       this.renderSysAccts();
     }
+
+    /* 巡检徽标：放最后并且兜住 —— 记录坏了最多丢这一句，不影响整页卡片 */
+    try { Health.paintBadge(); } catch(e){ /* 巡检记录形状不对：设置页照常可用 */ }
 
     this.refreshBackupInfo();
     this.renderAcct();
