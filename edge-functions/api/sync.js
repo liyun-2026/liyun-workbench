@@ -32,6 +32,17 @@ const SESSION_MS = 60 * 24 * 3600 * 1000;   // 登录状态保留 60 天
    解法：另存一个几十字节的 org/ver，pull 先读它；版本一样就只回个人数据 + 时间，
    不碰 org/data。数据真变了（谁 push 过 / 跨日结算）版本才变，这时才走完整路径。 */
 const stampVer = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+/* ==9.19== 直写 org/data 之后必须换一次版本戳。
+   2026-11-30 现场：主理人点了 5 次「一键生成密钥」，服务端 5 枚全在，
+   界面上**一枚都没有**。根因是 v176 的增量同步 —— pull 先比 org/ver，
+   同版本同一天就直接回 `{unchanged}`、一个字节数据都不返回。
+   而 device_key / dev_pass / sys_acct / dev 核销这些路径是**绕过 push 直写 org/data** 的，
+   没人去动 org/ver，于是教务端 pull 永远以为"没变化"，自己刚生成的码永远看不见。
+   → 凡是绕过 push 写了 org/data 的地方，写完都叫一声 bumpVer。 */
+async function bumpVer(s){
+  try { await s.setJSON('org/ver', { v: stampVer(), day: todayCN() }); } catch(e){ /* 戳写不进去不影响数据本身 */ }
+}
 const todayCN  = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
 const MIN_PASS = 8;
 /* ==5.37== 方案A（一人一密发放卡）：学生密码 = by + 6 位随机数字（共 8 位，==5.50== 由 6 位升到 8 位），
@@ -1683,7 +1694,8 @@ export async function onRequestPost(context) {
         keys.push(k);
         d.dev_keys = keys;
         await s.setJSON('org/data', d);
-        return json({ ok: true, code: k.code, ttl: DEVKEY_TTL });
+        await bumpVer(s);
+        return json({ ok: true, code: k.code, id: k.id, ttl: DEVKEY_TTL });
       }
       if (op === 'revoke') {
         const k = keys.find(x => x && x.id === String(body.id || ''));
@@ -1696,6 +1708,7 @@ export async function onRequestPost(context) {
         }
         d.dev_keys = keys;
         await s.setJSON('org/data', d);
+        await bumpVer(s);
         return json({ ok: true });
       }
       /* ==5.64== 删除：只删「已经没用的」（已用 / 已作废 / 已过期）。
@@ -1717,12 +1730,14 @@ export async function onRequestPost(context) {
           bury(k);
           d.dev_keys = keys;
           await s.setJSON('org/data', d);
+          await bumpVer(s);
           return json({ ok: true, left: keys.filter(x => x && !x._d).length });
         }
         let removed = 0;
         keys.forEach(k => { if (isDead(k)) { bury(k); removed++; } });
         d.dev_keys = keys;
         await s.setJSON('org/data', d);
+        await bumpVer(s);
         return json({ ok: true, removed, left: keys.filter(x => x && !x._d).length });
       }
       return json({ error: '未知的密钥操作' }, 400);
@@ -1739,6 +1754,7 @@ export async function onRequestPost(context) {
       if (op === 'clear') {
         delete d.dev_pass;
         await s.setJSON('org/data', d);
+        await bumpVer(s);
         return json({ ok: true, pass: null });
       }
       if (op === 'set') {
@@ -1750,6 +1766,7 @@ export async function onRequestPost(context) {
         if (!(until > Date.now())) return json({ error: '截止时间要晚于现在' }, 400);
         d.dev_pass = { code, until, madeAt: Date.now(), madeBy: me.name || me.user || '' };
         await s.setJSON('org/data', d);
+        await bumpVer(s);
         return json({ ok: true, pass: d.dev_pass });
       }
       return json({ error: '未知的口令操作' }, 400);
@@ -1963,6 +1980,7 @@ export async function onRequestPost(context) {
               rec._u = Date.now();
               d.students = (d.students || []).map(x => (x && x.id === rec.id) ? rec : x);
               await s.setJSON('org/data', d);
+              await bumpVer(s);
               changed.push({ user: rec.name || rec.id, note: '学员档案 sysProtected + 退出班级统计' });
             } else skipped.push({ user: rec.name || rec.id, note: '档案已保护' });
           }
@@ -2086,6 +2104,7 @@ export async function onRequestPost(context) {
       hit._u = Date.now();
       d.dev_keys = keys;
       await s.setJSON('org/data', d);
+      await bumpVer(s);
 
       /* 设备与账号登记 —— 与「统一口令」那条路共用 bindDev（见上） */
       const replaced = await bindDev();

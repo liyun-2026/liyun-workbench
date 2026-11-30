@@ -17247,10 +17247,25 @@ const Settings = {
   async devKeyGen(){
     try {
       const j = await Auth.call('device_key', { op: 'make' });
-      await Sync.pull(true);    // 服务端已落库，拉回展示副本（列表里马上能看到这枚码）
+      /* ==9.19== 服务端刚返回的这枚码，先直接画到本地列表最前面。
+         原来这里只有一句 `await Sync.pull(true)` —— 可增量同步下，如果版本戳没变，
+         pull 直接回「没变化、不返数据」，于是**新码永远进不了列表**
+         （2026-11-30 现场：点了 5 次「一键生成密钥」，服务端 5 枚全在，界面上一枚都没有，
+         只有 toast 一闪而过，用户以为没生成）。现在本地先行显示，pull 回来再校正。 */
+      if (j && j.code) this.keepFreshKey(j.code, j.id);
       this.renderDevKeys();
+      Sync.pull(true).then(() => this.renderDevKeys()).catch(() => {});
       UI.toast('密钥已生成：' + j.code + '（10 分钟内有效，发给学生输一次）');
     } catch(e){ UI.toast(e.message); }
+  },
+
+  /* 把刚生成的码立刻落到本地列表（服务端真记录随后会以同 id 合并进来） */
+  keepFreshKey(code, id){
+    const a = (this.devKeys() || []).slice();
+    if (a.some(k => k && k.code === code)) return;
+    a.unshift({ id: id || ('local' + Date.now().toString(36)), code, used: false,
+                madeAt: Date.now(), madeBy: (Auth.name && Auth.name()) || '', _u: Date.now() });
+    Store.set('dev_keys', a);
   },
 
   async devKeyRevoke(id){
