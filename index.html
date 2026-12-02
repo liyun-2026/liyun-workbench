@@ -3984,7 +3984,7 @@ body.no-edit .nt-k, body.no-edit .nt-ck{cursor:default}
 .nbd-eyebrow{font-size:clamp(9px,.74vw,13px);letter-spacing:.5em;color:var(--gold);
   text-indent:.5em;opacity:.9}
 .nbd-title{margin:clamp(4px,.9vh,10px) 0 0;font-family:var(--serif);font-weight:700;
-  font-size:clamp(21px,2.45vw,44px);line-height:1.06;letter-spacing:.2em;text-indent:.2em;
+  font-size:clamp(27px,3.4vw,62px);line-height:1.06;letter-spacing:.2em;text-indent:.2em;
   color:#fff9ee;text-shadow:0 0 40px rgba(226,193,133,.26)}
 .nbd-meta{margin-top:clamp(5px,1vh,11px);display:flex;align-items:center;justify-content:center;
   gap:clamp(9px,1.1vw,20px);font-size:clamp(10px,.82vw,15px);letter-spacing:.14em;color:var(--dim)}
@@ -4004,9 +4004,9 @@ body.no-edit .nt-k, body.no-edit .nt-ck{cursor:default}
   background:linear-gradient(180deg,rgba(226,193,133,.075),rgba(16,23,40,.26))}
 /* 卡里每一行都不许被压 —— 少了这句，高度差几个像素就会把「50%」压到时间数字上 */
 .nbd-rc > *{flex:none}
-.nbd-rt{font-family:var(--serif);font-weight:700;line-height:1.12;letter-spacing:.01em;
-  font-size:clamp(30px,5.2vw,92px);color:#fff7e8;font-variant-numeric:tabular-nums;
-  text-shadow:0 0 44px rgba(226,193,133,.34)}
+.nbd-rt{font-family:var(--serif);font-weight:700;line-height:1.1;letter-spacing:.01em;
+  font-size:clamp(24px,3.05vw,52px);color:#fff7e8;font-variant-numeric:tabular-nums;
+  text-shadow:0 0 36px rgba(226,193,133,.28)}
 .nbd-rp{margin-top:clamp(2px,.45vh,7px);font-size:clamp(10px,.8vw,15px);
   letter-spacing:.28em;text-indent:.28em;color:var(--gold)}
 .nbd-rn{margin-top:clamp(5px,.9vh,12px);display:flex;gap:clamp(10px,1.3vw,26px);
@@ -4037,7 +4037,7 @@ body.no-edit .nt-k, body.no-edit .nt-ck{cursor:default}
   display:grid;place-items:center;border-radius:7px;font-family:var(--serif);
   font-size:clamp(12px,1.1vw,19px);font-weight:700;color:#fff7ec;
   background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.34)}
-.nbd-bh h2{margin:0;font-family:var(--serif);font-size:clamp(13px,1.15vw,22px);font-weight:600;
+.nbd-bh h2{margin:0;font-family:var(--serif);font-size:clamp(15px,1.5vw,28px);font-weight:600;
   letter-spacing:.18em;color:#fff8ef;white-space:nowrap}
 .nbd-cnt{margin-left:auto;display:flex;align-items:baseline;gap:.16em;white-space:nowrap;
   font-size:clamp(9px,.78vw,12px);color:rgba(255,255,255,.66)}
@@ -4045,12 +4045,12 @@ body.no-edit .nt-k, body.no-edit .nt-ck{cursor:default}
 .nbd-cnt i{font-style:normal}
 
 /* 榜体：按班分两块（==10.04== 主理人要求红榜蓝榜都要区分 05 / 06 班） */
-.nbd-body{flex:1;min-height:0;display:flex;flex-direction:column;
-  gap:clamp(5px,.9vh,12px);padding:clamp(6px,1.1vh,13px) clamp(9px,1vw,18px);overflow:hidden}
+.nbd-body{flex:1;min-height:0;display:flex;flex-direction:column;justify-content:center;
+  gap:clamp(8px,1.6vh,22px);padding:clamp(6px,1.1vh,13px) clamp(9px,1vw,18px);overflow:hidden}
 .nbd-grp{display:flex;flex-direction:column;gap:clamp(4px,.6vh,8px);min-height:0}
 .nbd-gh{flex:none;display:flex;align-items:baseline;gap:8px;
   font-size:clamp(10px,.78vw,13px);letter-spacing:.12em;color:rgba(255,255,255,.58)}
-.nbd-gn{font-family:var(--serif);font-size:1.16em;color:#fff5e8;letter-spacing:.14em}
+.nbd-gn{font-family:var(--serif);font-size:1.22em;color:#fff5e8;letter-spacing:.14em}
 .nbd-gc{margin-left:auto;display:flex;align-items:baseline;gap:.1em;color:rgba(255,255,255,.5)}
 .nbd-gc b{font-family:var(--serif);font-size:1.6em;color:#fff;line-height:1}
 
@@ -4058,12 +4058,12 @@ body.no-edit .nt-k, body.no-edit .nt-ck{cursor:default}
 .nbd-grid{display:grid;gap:clamp(5px,.7vh,10px);
   grid-template-columns:repeat(auto-fill,minmax(clamp(82px,6.8vw,138px),1fr))}
 .nbd-chip{display:flex;align-items:center;justify-content:center;
-  height:clamp(32px,3.8vh,54px);border-radius:8px;white-space:nowrap;
-  font-size:clamp(14px,1vw,20px);font-weight:600;letter-spacing:.04em}
+  height:clamp(36px,4.6vh,62px);border-radius:9px;white-space:nowrap;
+  font-size:clamp(15px,1.28vw,23px);font-weight:600;letter-spacing:.04em}
 .nbd-red .nbd-chip{background:rgba(198,74,58,.26);border:1px solid rgba(233,146,126,.44);color:#ffe9de}
 .nbd-blue .nbd-chip{background:rgba(66,112,172,.24);border:1px solid rgba(142,176,226,.38);color:#e3edff}
-.nbd-grid[data-n="2"] .nbd-chip{height:clamp(26px,2.9vh,40px);font-size:clamp(12px,.84vw,16px)}
-.nbd-grid[data-n="3"] .nbd-chip{height:clamp(23px,2.5vh,34px);font-size:clamp(11px,.76vw,14px)}
+.nbd-grid[data-n="2"] .nbd-chip{height:clamp(30px,3.6vh,48px);font-size:clamp(13px,1vw,19px)}
+.nbd-grid[data-n="3"] .nbd-chip{height:clamp(26px,3vh,40px);font-size:clamp(12px,.9vw,17px)}
 
 .nbd-empty{display:flex;align-items:center;justify-content:center;
   min-height:clamp(28px,4vh,52px);color:rgba(255,255,255,.36);
