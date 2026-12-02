@@ -14108,6 +14108,8 @@ const Night = {
     const lvN = students.filter(s => lvSet.has(s.id)).length;
     sum.textContent = `过关 ${ok} · 未过 ${no}` + (lvN ? ` · 请假 ${lvN}` : '') +
       ` · 未登记 ${Math.max(0, students.length - recs.length - lvN)}`;
+    /* ==10.07== 顺手结算一次班级加分（幂等，写过就跳过） */
+    try { this.bonus(date); } catch(e){}
     Note.render();
   },
 
@@ -14122,7 +14124,74 @@ const Night = {
   },
 
   pickDate(v){ Store.set('_nightDate', v || Util.today()); this.render(); },
-  pickCls(v){ Store.set('_nightCls', v); this.render(); }
+  pickCls(v){ Store.set('_nightCls', v); this.render(); },
+
+  /* ══ 自动加班级分（==10.07== 主理人 2026-12-02 定：加班级分、只取一档）══════════
+     规则（主理人 2026-11-26 那张表）：18:30 / 18:50 / 19:10 / 19:30 四个时间点，
+     到那一刻该班**已通关**人数达到该班总人数的 50 / 60 / 70 / 80%，就算达标，
+     加 25 / 20 / 15 / 10 分到班级量化。
+
+     · 「只取一档」：从最早那档往后找，**第一个达标的档**就是结果，不叠加。
+       18:30 就到了 50% 给 25；直到 19:30 才够 80% 给 10。
+     · 「已通关」按记录的写入时刻 `_u` 算 —— 18:30 那档只认 18:30 之前点的过。
+       教务事后补录会按补录时刻算，这是唯一能防「先补再算」的口径。
+     · **一天一班一次**：写过就跳过；连墓碑一起查（主理人手动删掉的不会被自动加回来）。
+     · 人数与看板规则条同一个 ceil 口径，名册一变两处一起变。 */
+  RULE: [
+    { t: '18:30', p: 0.50, s: 25 },
+    { t: '18:50', p: 0.60, s: 20 },
+    { t: '19:10', p: 0.70, s: 15 },
+    { t: '19:30', p: 0.80, s: 10 }
+  ],
+
+  bonus(date, nowTs){
+    const D = date || Util.today();
+    const now = Number(nowTs) || Date.now();
+    const recs = Store.list('night:' + D).filter(r => r && r.st === '过' && r.studentId);
+    if (!recs.length) return 0;
+
+    const classes = (typeof Util.realClasses === 'function') ? Util.realClasses() : Store.list('classes');
+    const stu = ((typeof Util.realStudents === 'function') ? Util.realStudents() : Store.list('students'))
+      .filter(s => s && s.classId);
+    const byId = {};
+    stu.forEach(s => { byId[s.id] = s; });
+    const raw = Store.get('quant_log', []) || [];
+
+    let added = 0;
+    classes.forEach(c => {
+      const total = stu.filter(s => s.classId === c.id).length;
+      if (!total) return;
+      /* 一天一次：查历史（含软删墓碑），删过的不加回来 */
+      if (raw.some(x => x && x._src === 'nightauto' && x.date === D && x.clsId === c.id)) return;
+
+      /* 同一个人一天只留一条（历史数据里可能有重复写入）——按最后一条算，避免重复计数 */
+      const last = {};
+      recs.forEach(r => { last[r.studentId] = r; });
+      const mine = Object.keys(last).map(k => last[k])
+        .filter(r => byId[r.studentId] && byId[r.studentId].classId === c.id);
+
+      let hit = null;
+      for (const r of this.RULE){
+        const ts = new Date(D + 'T' + r.t + ':00').getTime();
+        if (now < ts) break;                        // 还没到点：这一档和后面都不算
+        const need = Math.ceil(total * r.p);
+        const cnt = mine.filter(x => (x._u || 0) <= ts).length;
+        if (cnt >= need){ hit = { r: r, cnt: cnt, need: need }; break; }
+      }
+      if (!hit) return;
+
+      Store.upsert('quant_log', {
+        clsId: c.id,
+        date: D,
+        label: '晚自习日评通关 · ' + hit.r.t + ' 达标 '
+             + Math.round(hit.r.p * 100) + '%（' + hit.cnt + '/' + total + ' 人）',
+        delta: hit.r.s,
+        _src: 'nightauto'
+      });
+      added++;
+    });
+    return added;
+  }
 };
 
 /* ==5.52== 笔记检查（卡片墙）
@@ -22250,6 +22319,8 @@ const Board = {
     this._date = this.serverDate();
     this._data = this.collect(this._date, this._slotPid);
     this._stamp = Date.now();
+    /* ==10.07== 看板常亮，让它替教务把晚自习加分结掉（内部幂等，一天一班只写一次） */
+    try { if (typeof Night !== 'undefined' && Night.bonus) Night.bonus(this._date); } catch(e){}
     this.tick();        /* 时钟 / 倒计时 / 新鲜度，一并在这趟里画掉 */
     this.paint();
   },
