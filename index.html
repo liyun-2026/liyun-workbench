@@ -3949,6 +3949,132 @@ body.no-edit .nt-k, body.no-edit .nt-ck{cursor:default}
   .bd-cdu{font-size:12px}
 }
 @media (max-width:1000px){ .bd-cdk{display:none} .bd-cdwrap{padding:0 10px} }
+
+/* ════ night · 晚自习过关榜（==10.03== 第三个看板页面）════════════════════
+   一块屏两件事：中间把「今天这一场晚自习」写明白，下面红榜已通关 / 蓝榜未通关。
+   数据与晚自习页同一把键 night:<日期>、同一份请假口径，教务点一下这里半分钟内跟着变。 */
+#page-board[data-mode="night"] .bdv-night{display:flex}
+
+.bdv-night{
+  --ink:#f3efe6; --dim:rgba(243,239,230,.58); --rule:rgba(201,171,124,.22);
+  --gold:#c9ab7c; --gold-lite:#e8cf9e;
+  background:
+    radial-gradient(1300px 680px at 50% -16%, rgba(226,193,133,.16), transparent 64%),
+    radial-gradient(900px 500px at 100% 110%, rgba(24,40,70,.55), transparent 60%),
+    linear-gradient(180deg,#1e2840 0%,#27334f 58%,#2b3858 100%);
+  color:var(--ink);padding:clamp(14px,2.4vh,26px) clamp(16px,2.1vw,40px);
+  font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif}
+
+/* ==10.05== night 顶栏：时钟比 dash 再大一档（主理人 2026-12-02「标题栏右侧那个时间再放大一点」），
+   并把「距统考 N 天」搬到时钟左边同一行 —— 两样一起看：还剩几天、现在几点。 */
+.bdv-night .bd-clock2{font-size:clamp(38px,4.1vw,80px)}
+.bdv-night .bd-cdwrap{padding:0 clamp(10px,1.2vw,22px);gap:clamp(6px,.8vw,13px)}
+.bdv-night .bd-cdv{font-size:clamp(30px,3.1vw,60px)}
+.bdv-night .bd-cdk{font-size:clamp(10px,.86vw,15px);letter-spacing:.3em;padding-left:11px}
+.bdv-night .bd-cdu{font-size:clamp(12px,.9vw,16px)}
+@media (max-width:1240px){
+  .bdv-night .bd-clock2{font-size:clamp(33px,3.6vw,56px)}
+  .bdv-night .bd-cdv{font-size:clamp(27px,2.9vw,34px)}
+  .bdv-night .bd-cdwrap{padding:0 11px;gap:8px}
+}
+
+/* ── 标题区：三段式，字号收紧，把版面让给下面那条「时间」 ── */
+.nbd-head{flex:0 0 auto;text-align:center;
+  padding:clamp(5px,1.2vh,15px) 0 clamp(3px,.8vh,9px)}
+.nbd-eyebrow{font-size:clamp(9px,.74vw,13px);letter-spacing:.5em;color:var(--gold);
+  text-indent:.5em;opacity:.9}
+.nbd-title{margin:clamp(4px,.9vh,10px) 0 0;font-family:var(--serif);font-weight:700;
+  font-size:clamp(21px,2.45vw,44px);line-height:1.06;letter-spacing:.2em;text-indent:.2em;
+  color:#fff9ee;text-shadow:0 0 40px rgba(226,193,133,.26)}
+.nbd-meta{margin-top:clamp(5px,1vh,11px);display:flex;align-items:center;justify-content:center;
+  gap:clamp(9px,1.1vw,20px);font-size:clamp(10px,.82vw,15px);letter-spacing:.14em;color:var(--dim)}
+.nbd-meta b{font-family:var(--serif);font-size:1.42em;font-weight:600;color:var(--gold-lite);margin-left:.18em}
+.nbd-sep{width:1px;height:1em;background:var(--rule)}
+
+/* ══ 加分规则条（==10.04==）═════════════════════════════════
+   主理人 2026-12-02：「上面 6:30、6:50 这些都是时间，总人数占百分之多少，
+   下面是实际的人数…… 把时间给放大放最大，要让学生们直接能看到这个时间」。
+   所以时间字号是全页最大的（比主标题还大一档），百分比、各班要多少人、加几分依次往下排。
+   百分比人数不写死：按班级当前实际人数 ceil(人数 × 百分比) 实时算 —— 名册一变自己跟上。 */
+.nbd-rule{flex:none;display:grid;grid-template-columns:repeat(4,1fr);
+  gap:clamp(8px,.95vw,18px);padding:clamp(6px,1.1vh,13px) 0 clamp(7px,1.3vh,15px)}
+.nbd-rc{display:flex;flex-direction:column;align-items:center;justify-content:center;
+  padding:clamp(6px,1.1vh,14px) clamp(4px,.6vw,11px) clamp(7px,1.2vh,15px);
+  border:1px solid var(--rule);border-radius:14px;
+  background:linear-gradient(180deg,rgba(226,193,133,.075),rgba(16,23,40,.26))}
+/* 卡里每一行都不许被压 —— 少了这句，高度差几个像素就会把「50%」压到时间数字上 */
+.nbd-rc > *{flex:none}
+.nbd-rt{font-family:var(--serif);font-weight:700;line-height:1.12;letter-spacing:.01em;
+  font-size:clamp(30px,5.2vw,92px);color:#fff7e8;font-variant-numeric:tabular-nums;
+  text-shadow:0 0 44px rgba(226,193,133,.34)}
+.nbd-rp{margin-top:clamp(2px,.45vh,7px);font-size:clamp(10px,.8vw,15px);
+  letter-spacing:.28em;text-indent:.28em;color:var(--gold)}
+.nbd-rn{margin-top:clamp(5px,.9vh,12px);display:flex;gap:clamp(10px,1.3vw,26px);
+  font-size:clamp(10px,.8vw,14px);color:rgba(255,255,255,.70);white-space:nowrap}
+.nbd-rn span{display:flex;align-items:baseline;gap:.22em}
+.nbd-rn i{font-style:normal;font-size:1.02em;opacity:.7;letter-spacing:.06em;font-weight:600}
+.nbd-rn b{font-family:var(--serif);font-size:1.85em;font-weight:700;color:#fff;line-height:1}
+.nbd-rs{margin-top:clamp(5px,.9vh,12px);display:flex;align-items:baseline;gap:.14em;
+  font-size:clamp(10px,.8vw,14px);color:rgba(255,255,255,.60);letter-spacing:.08em}
+.nbd-rs b{font-family:var(--serif);font-size:clamp(17px,1.6vw,30px);color:var(--gold-lite);line-height:1}
+
+/* ── 双榜：红榜略宽（通关的人本来就多） ── */
+.nbd-boards{flex:1;min-height:0;display:grid;grid-template-columns:1.24fr 1fr;
+  gap:clamp(10px,1.2vw,24px);padding-bottom:clamp(5px,1vh,12px)}
+.nbd-bd{min-height:0;display:flex;flex-direction:column;border-radius:16px;overflow:hidden;
+  border:1px solid var(--rule);background:rgba(16,23,40,.34)}
+.nbd-red{border-color:rgba(206,124,104,.36);
+  background:linear-gradient(180deg,rgba(112,32,26,.42),rgba(70,20,17,.30))}
+.nbd-blue{border-color:rgba(122,152,204,.30);
+  background:linear-gradient(180deg,rgba(26,50,86,.44),rgba(16,32,58,.30))}
+
+/* 榜头：一条色带，像门楣上贴的那张纸 */
+.nbd-bh{flex:none;display:flex;align-items:center;gap:clamp(8px,.9vw,16px);
+  padding:clamp(6px,1.1vh,13px) clamp(12px,1.2vw,22px);border-bottom:1px solid rgba(255,255,255,.09)}
+.nbd-red .nbd-bh{background:linear-gradient(90deg,rgba(178,58,47,.92),rgba(132,38,30,.42))}
+.nbd-blue .nbd-bh{background:linear-gradient(90deg,rgba(48,88,144,.92),rgba(28,56,96,.42))}
+.nbd-seal{flex:none;width:clamp(22px,1.9vw,34px);height:clamp(22px,1.9vw,34px);
+  display:grid;place-items:center;border-radius:7px;font-family:var(--serif);
+  font-size:clamp(12px,1.1vw,19px);font-weight:700;color:#fff7ec;
+  background:rgba(255,255,255,.13);border:1px solid rgba(255,255,255,.34)}
+.nbd-bh h2{margin:0;font-family:var(--serif);font-size:clamp(13px,1.15vw,22px);font-weight:600;
+  letter-spacing:.18em;color:#fff8ef;white-space:nowrap}
+.nbd-cnt{margin-left:auto;display:flex;align-items:baseline;gap:.16em;white-space:nowrap;
+  font-size:clamp(9px,.78vw,12px);color:rgba(255,255,255,.66)}
+.nbd-cnt b{font-family:var(--serif);font-size:clamp(17px,1.6vw,30px);font-weight:700;color:#fff;line-height:1}
+.nbd-cnt i{font-style:normal}
+
+/* 榜体：按班分两块（==10.04== 主理人要求红榜蓝榜都要区分 05 / 06 班） */
+.nbd-body{flex:1;min-height:0;display:flex;flex-direction:column;
+  gap:clamp(5px,.9vh,12px);padding:clamp(6px,1.1vh,13px) clamp(9px,1vw,18px);overflow:hidden}
+.nbd-grp{display:flex;flex-direction:column;gap:clamp(4px,.6vh,8px);min-height:0}
+.nbd-gh{flex:none;display:flex;align-items:baseline;gap:8px;
+  font-size:clamp(10px,.78vw,13px);letter-spacing:.12em;color:rgba(255,255,255,.58)}
+.nbd-gn{font-family:var(--serif);font-size:1.16em;color:#fff5e8;letter-spacing:.14em}
+.nbd-gc{margin-left:auto;display:flex;align-items:baseline;gap:.1em;color:rgba(255,255,255,.5)}
+.nbd-gc b{font-family:var(--serif);font-size:1.6em;color:#fff;line-height:1}
+
+/* 姓名格：一格格小牌 */
+.nbd-grid{display:grid;gap:clamp(5px,.7vh,10px);
+  grid-template-columns:repeat(auto-fill,minmax(clamp(82px,6.8vw,138px),1fr))}
+.nbd-chip{display:flex;align-items:center;justify-content:center;
+  height:clamp(32px,3.8vh,54px);border-radius:8px;white-space:nowrap;
+  font-size:clamp(14px,1vw,20px);font-weight:600;letter-spacing:.04em}
+.nbd-red .nbd-chip{background:rgba(198,74,58,.26);border:1px solid rgba(233,146,126,.44);color:#ffe9de}
+.nbd-blue .nbd-chip{background:rgba(66,112,172,.24);border:1px solid rgba(142,176,226,.38);color:#e3edff}
+.nbd-grid[data-n="2"] .nbd-chip{height:clamp(26px,2.9vh,40px);font-size:clamp(12px,.84vw,16px)}
+.nbd-grid[data-n="3"] .nbd-chip{height:clamp(23px,2.5vh,34px);font-size:clamp(11px,.76vw,14px)}
+
+.nbd-empty{display:flex;align-items:center;justify-content:center;
+  min-height:clamp(28px,4vh,52px);color:rgba(255,255,255,.36);
+  font-size:clamp(11px,.86vw,15px);letter-spacing:.22em;text-indent:.22em}
+
+/* ── 底带：请假 / 未登记 / 通关率 ── */
+.nbd-foot{flex:none;display:flex;align-items:center;gap:clamp(12px,1.6vw,30px);
+  padding:clamp(4px,.8vh,10px) 0 0;border-top:1px solid var(--rule);
+  font-size:clamp(9px,.78vw,13px);letter-spacing:.1em;color:var(--dim)}
+.nbd-foot b{font-family:var(--serif);font-size:1.2em;color:var(--gold-lite);margin-left:.14em}
+.nbd-rate{margin-left:auto;letter-spacing:.14em}
 </style>
 </head>
 <body>
@@ -5274,7 +5400,7 @@ var Icon = {
             </div>
             <!-- ==10.01== 距统考：主理人 2026-12-01 选的「方案 A · 顶栏正中」。
                  只在 dash（信息中枢）出，sign 扫码页保持纯净不打扰。 -->
-            <div class="bd-cdwrap" id="bdCdBand">
+            <div class="bd-cdwrap" id="bdCdBand" data-examdays>
               <span class="bd-cdk">距统考</span>
               <b class="bd-cdv" data-bd="examdays">--</b>
               <span class="bd-cdu">天</span>
@@ -5323,6 +5449,78 @@ var Icon = {
               <div class="bd-news" id="bdNews"></div>
             </div>
           </div>
+          <div class="bd-bot2">
+            <div class="bd-marq"><div class="bd-marq-in" data-bd="marq"></div></div>
+            <div class="bd-motto2">博学宏才 · 艺德卓绝</div>
+          </div>
+        </div>
+
+        <!-- ── night · 晚自习过关榜（==10.03== 第三个看板页面）─────────────
+             主理人 2026-12-02：中间主视觉「博艺教育 2027 届考前集训 · 晚自习日评通关」，
+             下面一张红榜（已通关）一张蓝榜（未通关），与晚自习页的 night:<日期> 直连。
+             只看不改：这块屏是给人路过的，点击不改任何数据。 -->
+        <div class="bdv bdv-night">
+          <div class="bd-top2">
+            <div class="bd-brand">
+              <img class="bd-mark" src="assets/brand-plate.png"
+                   srcset="assets/brand-plate.png 1x, assets/brand-plate@2x.png 2x, assets/brand-plate@3x.png 3x"
+                   alt="博艺教育 · 砺蕴" draggable="false">
+              <div class="bd-bn"><div class="bd-bn1">博艺教务系统</div><div class="bd-bn2">BOYI EDUCATION · ACADEMIC ADMINISTRATION</div></div>
+            </div>
+            <!-- ==10.05== 主理人 2026-12-02：顶栏时钟再放大，并把「距统考」倒计时也搬上来。
+                 与 dash 顶栏同一组 data-bd 槽位（examdays 由 setAll 一起写），
+                 显隐由 Board.paintExamDays 遍历 [data-examdays] 统一管。 -->
+            <div class="bd-cdwrap" data-examdays>
+              <span class="bd-cdk">距统考</span>
+              <b class="bd-cdv" data-bd="examdays">--</b>
+              <span class="bd-cdu">天</span>
+            </div>
+            <div class="bd-tright2">
+              <div class="bd-clock2"><span data-bd="clockHM">--:--</span><span class="sec" data-bd="clocksec">:--</span></div>
+              <div class="bd-tmeta"><div class="bd-d1" data-bd="date">—</div><div class="bd-d2">晚自习 · 日评通关</div></div>
+            </div>
+          </div>
+
+          <div class="nbd-head">
+            <div class="nbd-eyebrow">博艺教育 · 2027 届考前集训</div>
+            <h1 class="nbd-title">晚自习日评通关</h1>
+            <div class="nbd-meta">
+              <span>应到 <b id="ntShould">0</b></span><i class="nbd-sep"></i>
+              <span>已通关 <b id="ntOk">0</b></span><i class="nbd-sep"></i>
+              <span>未通关 <b id="ntNo">0</b></span>
+            </div>
+          </div>
+
+          <!-- ==10.04== 加分规则条：时间放大到全页最大（主理人 2026-12-02：
+               「把时间给放大放最大，要让学生们直接能看到这个时间」）。
+               四个时间点的百分比人数由班级实际人数实时算 ceil，人数一变自动跟上。 -->
+          <div class="nbd-rule" id="nbdRule"></div>
+
+          <div class="nbd-boards">
+            <section class="nbd-bd nbd-red">
+              <header class="nbd-bh">
+                <span class="nbd-seal">过</span>
+                <h2>红榜 · 已通关</h2>
+                <span class="nbd-cnt"><b id="ntRedN">0</b><i>人</i></span>
+              </header>
+              <div class="nbd-body" id="ntRed"></div>
+            </section>
+            <section class="nbd-bd nbd-blue">
+              <header class="nbd-bh">
+                <span class="nbd-seal">待</span>
+                <h2>蓝榜 · 未通关</h2>
+                <span class="nbd-cnt"><b id="ntBlueN">0</b><i>人</i></span>
+              </header>
+              <div class="nbd-body" id="ntBlue"></div>
+            </section>
+          </div>
+
+          <div class="nbd-foot">
+            <span>请假 <b id="ntLv">0</b> 人</span>
+            <span>尚未登记 <b id="ntUn">0</b> 人</span>
+            <span class="nbd-rate">通关率 <b id="ntRate">—</b></span>
+          </div>
+
           <div class="bd-bot2">
             <div class="bd-marq"><div class="bd-marq-in" data-bd="marq"></div></div>
             <div class="bd-motto2">博学宏才 · 艺德卓绝</div>
@@ -21754,7 +21952,8 @@ const Board = {
      模式存 _boardMode（_ 开头 = 本机持久化、不参与多端同步）——
      下次开机落在上次的模式；首次默认 sign（扫码是这块屏的本职）。
      5.23 的六面板槽位 + 拖拽调序体系整体下线：两模式为固定构图，拖拽不适用。 */
-  MODES: { sign: '签到立牌', dash: '信息中枢' },
+  /* ==10.03== 第三个模式：晚自习过关榜（红榜已通关 / 蓝榜未通关） */
+  MODES: { sign: '签到立牌', dash: '信息中枢', night: '晚自习过关' },
 
   mode(){
     try { const m = Store.get('_boardMode'); if (this.MODES[m]) return m; } catch(e){}
@@ -21765,9 +21964,16 @@ const Board = {
     if (!this.MODES[m] || m === this.mode()) return;
     Store.set('_boardMode', m);
     this.applyMode();
+    /* 晚自习榜不等下一趟 30 秒轮询，切过去立刻就得有内容 */
+    if (m === 'night') this.paintNight();
   },
 
-  toggleMode(){ this.setMode(this.mode() === 'sign' ? 'dash' : 'sign'); },
+  /* 按钮按「签到 → 信息中枢 → 晚自习 → 签到」轮转，三块屏一按就走一圈 */
+  _order: ['sign', 'dash', 'night'],
+  toggleMode(){
+    const o = this._order;
+    this.setMode(o[(o.indexOf(this.mode()) + 1) % o.length]);
+  },
 
   applyMode(){
     const pg = document.getElementById('page-board');
@@ -22146,14 +22352,138 @@ const Board = {
      算法与首页倒计时卡完全一致（ceil 差值），两处永远同一个数。
      过了当天就整块隐藏 —— 与首页/手机端「过期不显示」的口径一致，不出现负数。 */
   paintExamDays(){
-    const wrap = document.getElementById('bdCdBand');
-    if (!wrap) return;
+    /* ==10.05== dash 与 night 两个顶栏各有一枚，按标记一起管显隐 */
+    const wraps = document.querySelectorAll('[data-examdays]');
+    if (!wraps.length) return;
     const date = (typeof Util !== 'undefined' && Util.examDate) ? Util.examDate() : '';
     const days = /^\d{4}-\d{2}-\d{2}$/.test(date)
       ? Math.ceil((new Date(date) - new Date(Util.today())) / 864e5) : null;
-    if (days === null || !Number.isFinite(days) || days < 0){ wrap.style.display = 'none'; return; }
-    if (wrap.style.display === 'none') wrap.style.display = '';
-    this.setAll('examdays', String(days));
+    const hide = (days === null || !Number.isFinite(days) || days < 0);
+    wraps.forEach(wrap => {
+      if (hide){ wrap.style.display = 'none'; return; }
+      if (wrap.style.display === 'none') wrap.style.display = '';
+    });
+    if (!hide) this.setAll('examdays', String(days));
+  },
+
+  /* ==10.03== 晚自习过关榜（==10.04== 加加分规则条 + 红蓝榜按 05/06 班分组）
+     数据就是晚自习页那一把键 night:<日期>（一人一条、st 过/未过），
+     请假口径同一个 Leave.setOf(date,'night') —— 请了假的人不挂蓝榜。
+     只读：这块屏不改任何数据，教务在晚自习页点一下，这里半分钟内自己变。
+     名册走 Util.realStudents()（演示学员 / 巡检探针绝不上屏），与 dash 的应到同一口径。 */
+
+  /* 加分规则（主理人 2026-11-26 那张表）：
+     18:30 到场过半加 25、18:50 六成加 20、19:10 七成加 15、19:30 八成加 10。
+     「要多少人」不写死 —— 原表 05 班 17 人对应 9/11/12/14 就是 ceil(17×50%/60%/70%/80%)，
+     现在按名册实际人数现算，人数一变屏幕自己跟上，不用改代码。 */
+  NIGHT_RULE: [
+    { t: '18:30', p: 0.50, s: 25 },
+    { t: '18:50', p: 0.60, s: 20 },
+    { t: '19:10', p: 0.70, s: 15 },
+    { t: '19:30', p: 0.80, s: 10 }
+  ],
+
+  paintNight(){
+    const rule = document.getElementById('nbdRule');
+    if (!rule) return;
+
+    const date = this._date || Util.today();
+    const recs = Store.list('night:' + date);
+    const stOf = {};
+    recs.forEach(r => { if (r && r.studentId && !r._d) stOf[r.studentId] = r.st; });
+
+    let lvSet = new Set();
+    try {
+      if (typeof Leave !== 'undefined' && Leave.setOf) lvSet = Leave.setOf(date, 'night') || new Set();
+    } catch(e){}
+
+    const classes = (typeof Util !== 'undefined' && Util.realClasses) ? Util.realClasses() : Store.list('classes');
+    const clsName = {};
+    classes.forEach(c => { clsName[c.id] = c.name || ''; });
+    const shortCls = id => String(clsName[id] || '')
+      .replace(/^考前\s*/, '').replace(/\s*班$/, '') || '';
+
+    const students = ((typeof Util !== 'undefined' && Util.realStudents)
+      ? Util.realStudents(Util.byName) : Store.list('students', Util.byName))
+      .filter(s => s && s.classId && clsName[s.classId]);
+
+    const byCls = {};
+    students.forEach(s => { (byCls[s.classId] = byCls[s.classId] || []).push(s); });
+
+    /* ── 规则条：时间最大，下面依次百分比 / 各班要几人 / 加几分 ── */
+    rule.innerHTML = classes.length ? this.NIGHT_RULE.map(r => {
+      const need = classes.map(c =>
+        '<span><i>' + Util.esc(shortCls(c.id)) + '班</i><b>'
+        + Math.ceil((byCls[c.id] || []).length * r.p) + '</b>人</span>').join('');
+      return '<div class="nbd-rc">'
+        + '<div class="nbd-rt">' + r.t + '</div>'
+        + '<div class="nbd-rp">' + Math.round(r.p * 100) + '%</div>'
+        + '<div class="nbd-rn">' + need + '</div>'
+        + '<div class="nbd-rs"><b>+' + r.s + '</b>分</div>'
+        + '</div>';
+    }).join('') : '<div class="nbd-empty">还没有班级</div>';
+
+    /* ── 分堆：每个班各自一份 过 / 未过 / 请假 / 未登记 ── */
+    const B = { ok: {}, no: {}, lv: {}, un: {} };
+    classes.forEach(c => { B.ok[c.id] = []; B.no[c.id] = []; B.lv[c.id] = []; B.un[c.id] = []; });
+    students.forEach(s => {
+      const cid = s.classId;
+      if (!B.ok[cid]) return;
+      if (lvSet.has(s.id)) { B.lv[cid].push(s); return; }
+      const st = stOf[s.id];
+      if (st === '过') B.ok[cid].push(s);
+      else if (st === '未过') B.no[cid].push(s);
+      else B.un[cid].push(s);
+    });
+
+    const grp = (cid, arr, emptyTxt) => {
+      const total = (byCls[cid] || []).length;
+      const grid = arr.length
+        ? '<div class="nbd-grid">' + arr.map(s =>
+            '<div class="nbd-chip">' + Util.esc(s.name) + '</div>').join('') + '</div>'
+        : '<div class="nbd-empty">' + emptyTxt + '</div>';
+      return '<div class="nbd-grp">'
+        + '<div class="nbd-gh"><span class="nbd-gn">' + Util.esc(clsName[cid]) + '</span>'
+        + '<span class="nbd-gc"><b>' + arr.length + '</b>/' + total + '</span></div>'
+        + grid + '</div>';
+    };
+
+    const draw = (box, key, emptyTxt) => {
+      if (!box) return;
+      if (!classes.length){ 
+        const e = '<div class="nbd-empty">还没有班级</div>';
+        if (box.dataset.raw !== e){ box.dataset.raw = e; box.innerHTML = e; }
+        return;
+      }
+      const html = classes.map(c => grp(c.id, B[key][c.id] || [], emptyTxt(c.id))).join('');
+      if (box.dataset.raw === html) return;
+      box.dataset.raw = html;
+      box.innerHTML = html;
+      /* 单个班人多了就把牌子压薄，一屏不滚动 */
+      box.querySelectorAll('.nbd-grid').forEach(g => {
+        const n = g.children.length;
+        g.dataset.n = n > 18 ? '3' : (n > 11 ? '2' : '1');
+      });
+    };
+
+    draw(document.getElementById('ntRed'), 'ok', () => '还没有人通关');
+    /* 蓝榜要说准：还没开始登记 ≠ 全部通关 —— 后者是喜报，前者是「再等等」 */
+    draw(document.getElementById('ntBlue'), 'no',
+      cid => (B.un[cid] && B.un[cid].length ? '还没开始登记' : '今晚全部通关'));
+
+    const sum = k => classes.reduce((n, c) => n + (B[k][c.id] || []).length, 0);
+    const set = (id, v) => {
+      const el = document.getElementById(id);
+      if (el && el.textContent !== String(v)) el.textContent = String(v);
+    };
+    set('ntRedN', sum('ok'));
+    set('ntBlueN', sum('no'));
+    set('ntShould', students.length);
+    set('ntOk', sum('ok'));
+    set('ntNo', sum('no'));
+    set('ntLv', sum('lv'));
+    set('ntUn', sum('un'));
+    set('ntRate', students.length ? Math.round(sum('ok') / students.length * 100) + '%' : '—');
   },
 
   /* ── 画 ── */
@@ -22278,6 +22608,7 @@ const Board = {
 
     const sc = document.getElementById('bdSched');
     if (sc) this.fill(sc, this.schedHtml());
+    this.paintNight();     /* ==10.03== 晚自习榜同一趟画掉，半分钟跟着数据走 */
   },
 
   /* sign 底带名单行：未到 / 请假各列名，超过 6 人截断成「等 N 人」，空的一律「—」 */
@@ -22324,14 +22655,18 @@ const Board = {
   /* dash 底部跑马灯：最新 3 条 ×2 复制（translateX(-50%) 无缝循环）。
      内容没变不动它 —— 重排会让滚动跳回开头。 */
   paintMarquee(){
-    const box = document.querySelector('[data-bd="marq"]');
-    if (!box) return;
+    /* ==10.03== dash 与 night 各有一条跑马灯，querySelector 只喂第一个 →
+       night 那条永远空着，底部白占一行。改成全都喂。 */
+    const boxes = document.querySelectorAll('[data-bd="marq"]');
+    if (!boxes.length) return;
     const rows = Store.list('notices')
       .slice().sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.at || 0) - (a.at || 0))
       .slice(0, 3)
       .map(n => '<span><em>' + Util.esc((n.date || '').slice(5)) + '</em>' + Util.esc(n.text || '') + '</span>');
     const html = rows.length ? rows.join('') + rows.join('') : '<span>暂无通知</span>';
-    if (box.dataset.raw !== html){ box.dataset.raw = html; box.innerHTML = html; }
+    boxes.forEach(box => {
+      if (box.dataset.raw !== html){ box.dataset.raw = html; box.innerHTML = html; }
+    });
   },
 
   /* ── 最新通知（==5.24== dash 右列改前三条）── */
