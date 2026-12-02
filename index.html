@@ -3922,12 +3922,14 @@ body.no-edit .nt-k, body.no-edit .nt-ck{cursor:default}
 .bd-quant[data-n="4"] .bd-q-col b,
 .bd-quant[data-n="5"] .bd-q-col b{font-size:.94em;line-height:1.32}
 
-/* ==10.01== 看板信息中枢 · 顶栏居中的「距统考」倒计时
-   位置由主理人 2026-12-01 在三张真渲染图里选的方案 A：品牌与时钟之间那条空白，
-   不占任何内容区，扫一眼就能看到，也不打扰中间的考勤与名单。 */
-.bdv-dash .bd-top2{position:relative}
+/* ==10.01== 看板信息中枢 · 顶栏的「距统考」倒计时
+   位置由主理人 2026-12-01 在三张真渲染图里选的方案 A：品牌与时钟之间那条空白。 */
+/* ==10.02== 2026-12-02 修重叠：原来是 position:absolute 硬浮动居中，
+   1024 / 1152 这种窄看板上会直接压在品牌副标题和时钟上（实测 1024 重叠 21px）。
+   改成 flex 项 + margin:0 auto —— 只在「左右两块剩下的空间」里居中，
+   结构上不可能互相盖住，窄屏只会把间距压小，不会叠字。 */
 .bd-cdwrap{
-  position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+  flex:none;margin:0 auto;white-space:nowrap;
   display:flex;align-items:baseline;gap:14px;padding:0 36px;
   border-left:1px solid rgba(226,193,133,.26);
   border-right:1px solid rgba(226,193,133,.26);
@@ -3936,9 +3938,17 @@ body.no-edit .nt-k, body.no-edit .nt-ck{cursor:default}
 .bd-cdv{font-family:var(--f-en,inherit);font-size:54px;line-height:1;font-weight:800;
   color:#E2C185;font-variant-numeric:tabular-nums;letter-spacing:.01em}
 .bd-cdu{font-size:14px;color:#B79A66}
-/* 1600×900 及以下压一档，别把品牌和时钟挤到一起 */
+/* 窄屏先撤「数据更新于」—— 顶栏里最不紧急的一项，给倒计时腾位置 */
+@media (max-width:1240px){ .bd-fresh{display:none} }
 @media (max-width:1680px){ .bd-cdv{font-size:44px} .bd-cdwrap{padding:0 24px;gap:10px} }
-@media (max-width:1360px){ .bd-cdv{font-size:36px} .bd-cdwrap{padding:0 16px} .bd-cdk{letter-spacing:.24em} }
+@media (max-width:1360px){ .bd-cdv{font-size:36px} .bd-cdwrap{padding:0 18px;gap:8px} .bd-cdk{letter-spacing:.24em} }
+@media (max-width:1120px){
+  .bd-cdv{font-size:30px}
+  .bd-cdwrap{padding:0 13px;gap:7px}
+  .bd-cdk{font-size:11px;letter-spacing:.16em;padding-left:7px}
+  .bd-cdu{font-size:12px}
+}
+@media (max-width:1000px){ .bd-cdk{display:none} .bd-cdwrap{padding:0 10px} }
 </style>
 </head>
 <body>
