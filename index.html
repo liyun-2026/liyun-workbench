@@ -17339,7 +17339,8 @@ const Settings = {
     if (staff){
       const tip = document.getElementById('boardTip');
       if (tip) tip.innerHTML =
-        `在那台电脑上用浏览器打开 <b>${Util.esc(Board.link())}</b>，登录教务账号，按 <b>F11</b> 就是全屏。`;
+        `在那台电脑上用浏览器打开 <b>${Util.esc(Board.link())}</b>，登录教务账号，按 <b>F11</b> 就是全屏。`
+        + `<br>想开机就停在「晚自习日评通关」那一页，用这个：<b>${Util.esc(Board.link('night'))}</b>`;
     }
     if (staff) this.renderSlots();
     this.keys.forEach(k => {
