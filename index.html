@@ -22073,7 +22073,10 @@ const Board = {
      修复：sys 身份放行 —— 看板屏本来就是系统工作号的本职。 */
   ok(){ return Auth.isStaff() || Auth.role() === 'sys'; },
 
-  link(){ return location.href.replace(/[?#].*$/, '') + '?board=1'; },
+  link(mode){
+    return location.href.replace(/[?#].*$/, '') + '?board=1'
+      + (mode && this.MODES[mode] ? '&bmode=' + mode : '');
+  },
 
   /* 二维码里编什么 —— **就编那 6 位数字本身**，不编网址。
      学生用的是砺蕴自带的「扫一扫」（学生端打卡页那个，见 StuSign.scan），
@@ -22140,6 +22143,11 @@ const Board = {
     /* ==5.25== 体检 🟡12：设备密钥门可能在进门时已弹出（check 是异步的，
        board-mode 还没挂上拦不住）—— 进看板这一刻无论如何把它收掉 */
     try { if (typeof StuDev !== 'undefined' && StuDev.close) StuDev.close(); } catch(e){}
+    /* ==10.06== 网址带 ?bmode=night 就直接落在那一页。
+       看板桌面快捷方式只要改一下参数，开机就是晚自习通关榜，不用每次点两次切换。 */
+    const bm = (location.search.match(/[?&]bmode=([a-z]+)/) || [])[1];
+    if (bm && this.MODES[bm]) { try { Store.set('_boardMode', bm); } catch(e){} }
+
     document.body.classList.add('board-mode');
     App.go('board');
     this.goFull();   /* 点这个按钮就是「我要用大屏看」，那就直接铺满 —— 留在窗口里没意义 */
