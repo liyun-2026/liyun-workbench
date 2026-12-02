@@ -4064,6 +4064,10 @@ body.no-edit .nt-k, body.no-edit .nt-ck{cursor:default}
 .nbd-blue .nbd-chip{background:rgba(66,112,172,.24);border:1px solid rgba(142,176,226,.38);color:#e3edff}
 .nbd-grid[data-n="2"] .nbd-chip{height:clamp(30px,3.6vh,48px);font-size:clamp(13px,1vw,19px)}
 .nbd-grid[data-n="3"] .nbd-chip{height:clamp(26px,3vh,40px);font-size:clamp(12px,.9vw,17px)}
+/* ==10.08== 一榜人多到 22 人以上（开学初/全未过时是常态）再压一档，保证一屏不滚动 */
+.nbd-grid[data-n="4"] .nbd-chip{height:clamp(23px,2.7vh,36px);font-size:clamp(11px,.82vw,15px);border-radius:7px}
+.nbd-grid[data-n="3"],.nbd-grid[data-n="4"]{
+  grid-template-columns:repeat(auto-fill,minmax(clamp(64px,5.1vw,104px),1fr))}
 
 .nbd-empty{display:flex;align-items:center;justify-content:center;
   min-height:clamp(28px,4vh,52px);color:rgba(255,255,255,.36);
@@ -22512,8 +22516,11 @@ const Board = {
       if (lvSet.has(s.id)) { B.lv[cid].push(s); return; }
       const st = stOf[s.id];
       if (st === '过') B.ok[cid].push(s);
+      /* ==10.08== 主理人 2026-12-02：「全都是在未过里，过了之后才到红榜里面」。
+         未登记 = 还没点过 = 尚未通关 → 并进蓝榜；B.un 只留「真没点过」的，
+         底带「尚未登记 N 人」给教务看今晚点到哪儿了，不把点过的未过混进去。 */
       else if (st === '未过') B.no[cid].push(s);
-      else B.un[cid].push(s);
+      else { B.no[cid].push(s); B.un[cid].push(s); }
     });
 
     const grp = (cid, arr, emptyTxt) => {
@@ -22542,16 +22549,27 @@ const Board = {
       /* 单个班人多了就把牌子压薄，一屏不滚动 */
       box.querySelectorAll('.nbd-grid').forEach(g => {
         const n = g.children.length;
-        g.dataset.n = n > 18 ? '3' : (n > 11 ? '2' : '1');
+        g.dataset.n = n > 26 ? '4' : (n > 18 ? '3' : (n > 11 ? '2' : '1'));
       });
     };
 
     draw(document.getElementById('ntRed'), 'ok', () => '还没有人通关');
-    /* 蓝榜要说准：还没开始登记 ≠ 全部通关 —— 后者是喜报，前者是「再等等」 */
-    draw(document.getElementById('ntBlue'), 'no',
-      cid => (B.un[cid] && B.un[cid].length ? '还没开始登记' : '今晚全部通关'));
+    /* ==10.08== 蓝榜 = 名册 − 请假 − 已通关（未过 + 未登记一起算），所以空了就是真全过 */
+    draw(document.getElementById('ntBlue'), 'no', () => '今晚全部通关');
 
     const sum = k => classes.reduce((n, c) => n + (B[k][c.id] || []).length, 0);
+
+    /* ==10.08== 两榜宽度跟着人数走：一边空着就别白占地方，把名字摊在另一边。
+       比例只三档，避免每半分钟跳一次宽度。 */
+    try {
+      const boards = document.querySelector('.bdv-night .nbd-boards');
+      if (boards){
+        const rn = sum('ok'), bn = sum('no');
+        const r = !rn ? 0.6 : (!bn ? 2.2 : (bn > rn * 1.35 ? 1 : (rn > bn * 1.35 ? 1.8 : 1.24)));
+        const v = r + 'fr 1fr';
+        if (boards.dataset.r !== v){ boards.dataset.r = v; boards.style.gridTemplateColumns = v; }
+      }
+    } catch(e){}
     const set = (id, v) => {
       const el = document.getElementById(id);
       if (el && el.textContent !== String(v)) el.textContent = String(v);
