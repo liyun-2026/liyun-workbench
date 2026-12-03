@@ -14252,6 +14252,11 @@ const Night = {
       if (!hit) return;
 
       Store.upsert('quant_log', {
+        /* ==10.15== id 定死「哪一天哪个班」：看板与教务端各自结算同一笔时，
+           写的是同一条记录，合并后不会变成两条。以前用随机 id，两边各写一条，
+           看板那条又推不上去（看板号是系统号，服务端按设计丢弃它的写），
+           于是看板永远比系统多一个晚自习加分。 */
+        id: 'na' + c.id + D,
         clsId: c.id,
         date: D,
         label: '晚自习日评通关 · ' + hit.r.t + ' 达标 '
@@ -14640,9 +14645,33 @@ const Quant = {
   },
 
   /* ── 数据 helpers ── */
+  /* ==10.15== 晚自习自动加分「一天一班只算一条」。
+     看板常亮每 30 秒结算一次，教务端打开晚自习页也会结算一次，两边各自生成一条
+     随机 id 的记录 —— 合并后两条都留着。看板把自己那条也算进班分，于是永远比系统
+     多出一个「晚自习加分」（2026-12-03 实锤：05班多 25、06班多 20，分毫不差）。
+     历史记录不能硬删（删了别的端一拉又回来），所以在**读**这一层去重：
+     同一天同一班只认 `_u` 最新的那条。 */
+  uniq(logs){
+    const idx = {}, out = [];
+    (logs || []).forEach(x => {
+      if (!x) return;
+      if (x._src === 'nightauto'){
+        const k = x.date + '|' + x.clsId;
+        const at = idx[k];
+        if (at !== undefined){
+          if ((x._u || 0) > (out[at]._u || 0)) out[at] = x;
+          return;
+        }
+        idx[k] = out.length;
+      }
+      out.push(x);
+    });
+    return out;
+  },
+
   logFor(clsId, from, to){
-    return Store.list('quant_log')
-      .filter(x => x.clsId === clsId && !x._d && x.date >= from && x.date <= to)
+    return this.uniq(Store.list('quant_log')
+      .filter(x => x.clsId === clsId && !x._d && x.date >= from && x.date <= to))
       .sort((a, b) => (b.date + (b._u || 0)) - (a.date + (a._u || 0)));
   },
 
@@ -14681,15 +14710,17 @@ const Quant = {
   /** 班分 = 本周（那一周）100 + 本周加减分；传 date 就按那天所在的周算 */
   score(clsId, date){
     const { from, to } = this.weekRange(date);
-    return 100 + Store.list('quant_log')
-      .filter(x => x.clsId === clsId && !x._d && x.date >= from && x.date <= to)
+    /* ==10.15== 走 uniq：晚自习自动加分被看板与教务各写一条时只算一条，否则班分虚高 */
+    return 100 + this.uniq(Store.list('quant_log')
+      .filter(x => x.clsId === clsId && !x._d && x.date >= from && x.date <= to))
       .reduce((s, x) => s + (Number(x.delta) || 0), 0);
   },
 
   /** 历史累计：起始 100 + 全部流水（只在教务页做副行参考，看板/学生端不用） */
   scoreAll(clsId){
-    return 100 + Store.list('quant_log')
-      .filter(x => x.clsId === clsId && !x._d)
+    /* ==10.15== 同 score：晚自习自动加分一天一班只算一条 */
+    return 100 + this.uniq(Store.list('quant_log')
+      .filter(x => x.clsId === clsId && !x._d))
       .reduce((s, x) => s + (Number(x.delta) || 0), 0);
   },
 
@@ -23051,13 +23082,15 @@ const Board = {
         /* ==5.71== 只列**当天**的加减分（主理人 2026-11-25：「看板端量化细则只显示当天的就好」）。
            ==11.29== 班分改周结：Quant.score(c.id, D) 取 D 那天所在周的班分（周一 100 起），
            行内理由仍只解释「今天这一笔」，跨天的旧账不往屏上搬。 */
-        const logs = Store.list('quant_log').filter(x => x && !x._d && x.clsId === c.id && x.date === D);
+        /* ==10.15== 都过 Quant.uniq：晚自习自动加分一天一班只算一条，否则这块屏的
+           分数与「本周其他」都会比教务端多一个加分额（2026-12-03 实锤） */
+        const logs = Quant.uniq(Store.list('quant_log').filter(x => x && !x._d && x.clsId === c.id && x.date === D));
         /* ==10.10== 账要能算平（主理人 2026-12-03：「数字不对」）。
            分数是「本周累计」，行内明细只解释今天 → 差额必须显式说出来，
            否则教务扣完分一看数字没到自己算的数，就会以为没扣上。 */
         const wr = Quant.weekRange(D);
-        const wkSum = Store.list('quant_log')
-          .filter(x => x && !x._d && x.clsId === c.id && x.date >= wr.from && x.date <= wr.to)
+        const wkSum = Quant.uniq(Store.list('quant_log')
+          .filter(x => x && !x._d && x.clsId === c.id && x.date >= wr.from && x.date <= wr.to))
           .reduce((s, x) => s + (Number(x.delta) || 0), 0);
         const tdSum = logs.reduce((s, x) => s + (Number(x.delta) || 0), 0);
         return { name: c.name || '', v: Quant.score(c.id, D), plus: merge(logs, 1), minus: merge(logs, -1),
