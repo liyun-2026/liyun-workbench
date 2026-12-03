@@ -22332,6 +22332,18 @@ const Board = {
 
   /* ── 取数 ── */
   async refresh(){
+    /* ==10.11== 看板每趟先自己从云端拉一次（主理人 2026-12-03：「看板端的分数没有同步
+       系统里面的分数」）。以前这 30 秒只重画本地缓存，全指望 Sync 的 15 秒轮询；
+       轮询一旦没接上（会话过期、切过后台、系统休眠），这块屏就永远停在登录那一刻的数，
+       而顶栏还写着「数据更新」—— 分数自然跟教务端对不上。 */
+    let fresh = true;
+    if (typeof Sync !== 'undefined' && Sync.pull && Sync.on && Sync.on() && !this._busyPull){
+      this._busyPull = true;
+      try { await Sync.pull(); }
+      catch(e){ fresh = false; }
+      finally { this._busyPull = false; }
+    }
+
     /* 打卡码：服务端派生的那枚，6 位、30 秒一换。没有「固定码」这条路了 ——
        固定码一次泄漏管一节课，现在这块屏上的数字和二维码里编的数都是这一枚，
        过半分钟就换，截屏也追不上。
@@ -22352,7 +22364,9 @@ const Board = {
     this._slotName = this.slotLabel(this._slotPid);
     this._date = this.serverDate();
     this._data = this.collect(this._date, this._slotPid);
-    this._stamp = Date.now();
+    /* 新鲜度只认「真拿到云端数据」这一趟；拉失败就保留上一枚时间戳，
+       90 秒后顶栏自然变红说「可能已断网」，不再假装自己是最新的。 */
+    this._stamp = fresh ? Date.now() : (this._stamp || Date.now());
     /* ==10.07== 看板常亮，让它替教务把晚自习加分结掉（内部幂等，一天一班只写一次） */
     try { if (typeof Night !== 'undefined' && Night.bonus) Night.bonus(this._date); } catch(e){}
     this.tick();        /* 时钟 / 倒计时 / 新鲜度，一并在这趟里画掉 */
