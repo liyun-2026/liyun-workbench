@@ -18830,9 +18830,13 @@ const Sync = {
       （各页本来就实从 Store 读，绝不白屏），底部亮金条说明「显示的是 HH:MM 的本地数据」；
       下一轮拉成功自动撤条 —— 页面无需任何手动操作，其他功能照常可点。 */
   async pull(loud){
-    if (!this.on() || this._busy) return;
+    /* ==10.14== 返回值＝「这一趟真的跟云端对上话了」。
+       被 _busy 挡掉、没登录、抛错都算 false —— 看板顶栏靠它决定要不要继续写「数据更新」，
+       以前一律当成功，才会出现「时间一直在走、数一直不动」。 */
+    if (!this.on() || this._busy) return false;
     this._busy = true;
     this.status('同步中');
+    let fresh = false;
     try {
       /* ==9.15== 带上本地已知的版本戳。服务端一轮比对就决定要不要给整包 */
       const j = await this.call('pull', { since: Store.get('_syncVer') || '' });
@@ -18847,7 +18851,7 @@ const Sync = {
         UI.staleBar(false);
         if (np) App.refreshDots();
         if (loud) UI.toast('已是最新');
-        return;
+        return true;
       }
       let n = Store.mergeRemote(j.shared || {});
       n += Store.mergeRemote(j.personal || {});
@@ -18864,13 +18868,19 @@ const Sync = {
         if (loud) UI.toast('拉到 ' + n + ' 处更新');
       }
       else if (loud) UI.toast('已是最新');
+      fresh = true;
     } catch(e){
       this.status('未同步');
       /* 会话过期要重新登录，别亮「暂缓」条误导（那条是给「云端暂时够不着」用的） */
       if (e.code === 'AUTH') this.sessionLost();
       else UI.staleBar(true);
       if (loud && e.code !== 'AUTH') UI.toast(e.message);
-    } finally { this._busy = false; }
+    } finally {
+      this._busy = false;
+      /* 拉取期间要是有人改了东西（_want），这一趟收尾立刻补推，别等下一个定时器 */
+      if (this._want) this._flush();
+    }
+    return fresh;
   },
 
   /* ==5.61b== 设置页那个「立即同步」按钮以前只 pull 不 push ——
@@ -18890,15 +18900,21 @@ const Sync = {
     this._timer = setTimeout(() => this.push(), this.DEBOUNCE);
   },
 
+  /* ==10.14== 「忙时排进 schedule 自动重发」在真实网络下会**饿死**：
+     整包 400KB 上云一次 20~30 秒，15 秒一轮的 pull 也要同样久 —— _busy 几乎永远为真，
+     于是每次 push 都只是「4 秒后再来」，回来又撞上忙，再排 4 秒……教务扣的那一分永远轮不到。
+     2026-12-03 实锤：教务端扣了分，云端版本戳两分钟一次没变，看板拉一万次也还是旧数。
+     现在改成「改动记账 + 谁占着锁谁收尾补推」：忙只立一个待推标记，不再和定时器抢空档。 */
+  _want: false,      // 手里有改动还没确认上去
+  _drain: null,      // 补推的定时器（合并连点，别一秒推十次）
+  _backoff: 0,       // 推失败后的退避，成功即清零
   async push(){
-    if (!this.on()) return;
-    /* ==5.30== 忙时排队而不是丢弃：以前 _busy（上一次 pull/push 还没回来）时
-       这次 push 直接 return —— 教务改统考日期这类「单标量小改动」如果正好撞上
-       一轮 15 秒轮询，云端就永远收不到，别的端也永远看不到。排进 schedule，
-       400ms 后自动重发，改动只晚一点，不会丢。 */
-    if (this._busy) return this.schedule();
+    if (!this.on()) return false;
+    this._want = true;
+    if (this._busy) return false;          // 收尾那一刻由 _flush 补推，改动不会丢
     this._busy = true;
     this.status('同步中');
+    let ok = false;
     try {
       const { shared, personal } = this.split();
       const j = await this.call('push', { shared, personal });
@@ -18910,14 +18926,31 @@ const Sync = {
       Store.set('_syncAt', Date.now());
       this.status('已同步');
       UI.staleBar(false);
+      this._want = false; ok = true; this._backoff = 0;
     } catch(e){
       this.status('未同步');
       console.warn('同步失败，本地数据不受影响：', e.message);
-      /* ==5.40== 推不上去同样亮「暂缓」条：改动安全地留在本地，
-         15 秒轮询 / 切前台 / 恢复 online 事件都会自动补传，条到时候自己撤 */
-      if (e.code === 'AUTH') this.sessionLost();
-      else UI.staleBar(true);
-    } finally { this._busy = false; }
+      /* ==5.40== 推不上去同样亮「暂缓」条：改动安全地留在本地。
+         ==10.14== 从「等下一次有人改东西再说」改成**自己退避重试** ——
+         否则一次失败就能让那笔改动在本地躺一整天，别的端永远看不见。 */
+      if (e.code === 'AUTH'){ this._want = false; this.sessionLost(); }
+      else {
+        UI.staleBar(true);
+        this._backoff = Math.min(60000, Math.max(2000, (this._backoff || 1500) * 2));
+      }
+    } finally {
+      this._busy = false;
+      if (this._want) this._flush();
+    }
+    return ok;
+  },
+
+  /* 补推：push / pull 收尾统一走这里。还忙着就等下一次收尾（不自己抢锁）。 */
+  _flush(){
+    if (!this.on() || !this._want || this._busy) return;
+    if (this._drain) return;
+    const wait = this._backoff || 600;
+    this._drain = setTimeout(() => { this._drain = null; this.push(); }, wait);
   },
 
   async changePass(np, oldPass){
@@ -22490,10 +22523,12 @@ const Board = {
        系统里面的分数」）。以前这 30 秒只重画本地缓存，全指望 Sync 的 15 秒轮询；
        轮询一旦没接上（会话过期、切过后台、系统休眠），这块屏就永远停在登录那一刻的数，
        而顶栏还写着「数据更新」—— 分数自然跟教务端对不上。 */
-    let fresh = true;
+    let fresh = false;
     if (typeof Sync !== 'undefined' && Sync.pull && Sync.on && Sync.on() && !this._busyPull){
       this._busyPull = true;
-      try { await Sync.pull(); }
+      /* ==10.14== 只认「这一趟真跟云端对上话」：被 _busy 挡掉 / 会话过期 / 抛错一律算不新鲜。
+         以前 fresh 初值是 true、只有抛错才置 false，于是「时间在走、数不动」也写着数据更新。 */
+      try { fresh = (await Sync.pull()) !== false; }
       catch(e){ fresh = false; }
       finally { this._busyPull = false; }
     }
