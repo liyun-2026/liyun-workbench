@@ -19297,7 +19297,10 @@ const StuHome = {
       } else {
         scCard.style.display = '';
         const max = Number(hit.sh.max) || 300;
-        const tier = EXAM.tierOf(hit.t, max);
+        /* ==10.13== 只录总分的场次（一模这类）不摆等级：百分制五等套在 300 分卷上，
+           218–236 整段都会被压成「三等 · 中等」，对美术联考口径是误导（本科线才 212）。
+           卡面只留分数与朱印，等级不进卡。三科齐全的场次照旧显示。 */
+        const tier = (hit.sh.mode === 'total') ? null : EXAM.tierOf(hit.t, max);
         /* 印章内容跟场次名走：第一次/一模 → 考前一模，第二次 → 考前二模，其余 → 已发布 */
         const nm = String(hit.sh.name || '');
         const mm = /(一模|第一次)/.test(nm) ? '一模'
@@ -19309,7 +19312,7 @@ const StuHome = {
           + '<span class="sc-of">/ ' + max + ' 分</span>'
           + '<span class="sc-seal">' + seal + '</span></div>'
           + '<div class="sc-bar"></div>'
-          + '<div class="sc-foot"><span>' + (tier ? tier.name + ' · ' + tier.desc : '') + '</span>'
+          + '<div class="sc-foot">' + (tier ? '<span>' + tier.name + ' · ' + tier.desc + '</span>' : '')
           + '<button class="sc-btn" onclick="App.go(\'stuExam\')">查看我的成绩 →</button></div>';
       }
     }
@@ -20141,8 +20144,10 @@ const StuExam = {
           const max = Number(sh.max) || 300;
           /* ==10.12== 只有总分的场次（一模这类）：不摆三行空的单科 */
           const hasSubs = !!(x && [x.scoreRead, x.scoreNews, x.scoreTalk].some(v => v !== undefined && v !== null));
+          /* ==10.13== 只录总分的场次不给等级（同首页卡口径），避免 300 分卷被压成「三等」 */
+          const totalOnly = (sh.mode === 'total');
           return { name: sh.name, date: sh.date, x, total, max, hasSubs,
-                   tier: total !== undefined ? EXAM.tierOf(total, max) : null };
+                   tier: (total !== undefined && !totalOnly) ? EXAM.tierOf(total, max) : null };
         }).filter(r => r.total !== undefined);
       sb.innerHTML = rows.length ? rows.map(r => `
         <div class="item">
