@@ -4082,6 +4082,31 @@ body.no-edit .nt-k, body.no-edit .nt-ck{cursor:default}
   font-size:clamp(9px,.78vw,13px);letter-spacing:.1em;color:var(--dim)}
 .nbd-foot b{font-family:var(--serif);font-size:1.2em;color:var(--gold-lite);margin-left:.14em}
 .nbd-rate{margin-left:auto;letter-spacing:.14em}
+
+/* ── 学生端「我的成绩」卡（==10.12== A 朱印成绩单：金线 + 大分数 + 朱红考前一模印章） ── */
+.sc-cap{font-size:11.5px;letter-spacing:.22em;color:var(--gold-deep,#8c7143);opacity:.9}
+.sc-ttl{font-family:var(--serif);font-size:18px;letter-spacing:.04em;margin:5px 0 9px;color:var(--text)}
+.sc-row{display:flex;align-items:flex-end;gap:9px}
+.sc-num{font-family:var(--serif);font-size:clamp(40px,11vw,50px);line-height:.9;font-weight:600;color:var(--text)}
+.sc-of{font-size:12.5px;color:var(--text-dim);padding-bottom:6px}
+.sc-seal{margin-left:auto;flex:none;width:60px;height:60px;border-radius:50%;border:2px solid #c25650;color:#c25650;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;font-family:var(--serif);
+  font-size:15px;letter-spacing:.1em;line-height:1.06;transform:rotate(-8deg);opacity:.92}
+.sc-seal i{font-style:normal}
+.sc-bar{height:1px;background:var(--line);margin:12px 0 10px}
+.sc-foot{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--text-dim);flex-wrap:wrap}
+.sc-btn{margin-left:auto;background:var(--text);color:#fff;border:0;border-radius:999px;
+  padding:8px 15px;font-size:12.5px;letter-spacing:.06em;cursor:pointer;font-family:inherit}
+/* 桌面这张卡是整行宽：分数和印章收在左边一簇，按钮留在右端，别让印章飘到天边 */
+@media (min-width:1100px){
+  .sc-row{max-width:420px}
+}
+@media (max-width:1099px){
+  #page-stuHome.on > .m2-k-score{order:4}
+  #page-stuHome.on > .m2-k-cls{order:5}
+  #page-stuHome.on > .m2-k-hw{order:6}
+  #page-stuHome.on > .m2-k-notice{order:7}
+}
 </style>
 </head>
 <body>
@@ -4915,6 +4940,13 @@ var Icon = {
           <input type="text" id="exSheetName" placeholder="新场次名，如：9月第3周模考" style="min-width:190px">
           <span class="hint" style="margin:0">哪天考</span>
           <input type="date" id="exNewDate" style="max-width:172px">
+          <!-- ==10.12== 只录总分（主理人 2026-12-03：一模只有总分，没有单科分） -->
+          <select id="exNewMode" style="max-width:150px">
+            <option value="three">三科细分（各 100）</option>
+            <option value="total">只录总分</option>
+          </select>
+          <input type="number" id="exNewMax" value="300" min="1" max="1000" step="1"
+                 style="max-width:92px" title="满分（只录总分时用）" placeholder="满分">
           <button class="btn ghost edit-only" onclick="Exam.newSheet()">新建这一场</button>
         </div>
         <div id="exSheet" style="margin-top:12px"></div>
@@ -5840,6 +5872,13 @@ var Icon = {
         </a>
         <h2><svg class="ic ic-inline" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ic-target"></use></svg> 打卡</h2>
         <div id="stuHomeSign"></div>
+      </div>
+      <!-- ==10.12== 我的成绩（主理人 2026-12-03：「给我一个查看分数的小卡片」，A 朱印成绩单）。
+           只有真有成绩时才显示，没成绩整张卡不出现，不白占版面。 -->
+      <div class="card wide m2-k-score" id="stuScoreCard" style="display:none">
+        <div class="m2-sec m2-only"><h2>我的成绩</h2><span class="more">查分 ›</span></div>
+        <h2><svg class="ic ic-inline" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ic-chart"></use></svg> 我的成绩</h2>
+        <div id="stuHomeScore"></div>
       </div>
       <div class="card wide m2-k-notice">
         <div class="m2-sec m2-only"><h2>校园公告</h2><span class="more">更多 ›</span></div>
@@ -14968,6 +15007,11 @@ const EXAM = {
   },
   /** 总分 0–300 → 五等（除以 3 套用单科带宽，保持一致） */
   tierTotal(t){ return this.tier(Number(t) / 3); },
+  /** 任意满分 → 五等：按百分比换算（一模只给总分时用，满分可能是 300 也可能别的） */
+  tierOf(t, max){
+    const m = Number(max) || this.MAX;
+    return this.tier(Number(t) / m * 100);
+  },
 
   /** 三项是否都填了 → 合成总分（0–300），否则 undefined */
   total(rec){
@@ -15208,7 +15252,16 @@ const Exam = {
       Store.set('_exSheet', dup.id); this.renderSheet();
       return UI.toast('这场已经在了（' + dup.date + '），日期不对可以在上面改');
     }
-    const it = Store.upsert('exam_sheets', { clsId, name, date });
+    const it = Store.upsert('exam_sheets', (() => {
+      /* ==10.12== 场次口径：三科细分（满分 300）/ 只录总分（满分自己填）。
+         一模这类只有总分的成绩走 total，学生端就只显示一个总分，不摆三行空单科。 */
+      const modeEl = document.getElementById('exNewMode');
+      const maxEl = document.getElementById('exNewMax');
+      const mode = (modeEl && modeEl.value) === 'total' ? 'total' : 'three';
+      let max = Number(maxEl && maxEl.value) || 300;
+      if (max <= 0) max = 300;
+      return { clsId, name, date, mode, max: mode === 'three' ? 300 : max };
+    })());
     Store.set('_exSheet', it.id);
     if (dtEl) dtEl.value = '';        // 下一次默认回到今天，日期永远看得见
     UI.toast(date === Util.today() ? '建好了，下面开始填分' : '建好了（' + date + '），下面开始填分');
@@ -15285,6 +15338,39 @@ const Exam = {
     const students = Store.list('students', Util.byName).filter(s => s.classId === clsId);
     if (!students.length){ box.innerHTML = '<div class="empty">这个班还没有学员</div>'; return; }
 
+    /* ==10.12== 「只录总分」的场次：一人一格总分，不摆三科空输入框 */
+    const shNow = this.sheetById(cur);
+    if (shNow && shNow.mode === 'total'){
+      const maxScore = Number(shNow.max) || 300;
+      const sc = {};
+      Store.list('exam_scores').filter(x => x.sheetId === cur).forEach(x => {
+        const t = EXAM.totalOf(x);
+        if (t !== undefined) sc[x.studentId] = t;
+      });
+      const done0 = students.filter(s => sc[s.id] !== undefined);
+      const avg0 = done0.length ? done0.reduce((a, s) => a + sc[s.id], 0) / done0.length : null;
+      box.innerHTML = `<p class="hint" style="margin:0 0 6px">这场只录总分（满分 ${maxScore}）。填完自动存，不用点保存。留空表示还没考。</p>`
+        + students.map(s => {
+            const v = sc[s.id] === undefined ? '' : String(sc[s.id]);
+            const tier = sc[s.id] === undefined ? null : EXAM.tierOf(sc[s.id], maxScore);
+            return `<div class="item">`
+              + `<span class="grow">${Util.esc(s.name)}</span>`
+              + `<input type="number" step="0.5" min="0" max="${maxScore}" inputmode="decimal"`
+              + ` class="ex-in ex-tot-in" data-sid="${s.id}" value="${v}" placeholder="0–${maxScore}"`
+              + ` style="max-width:118px;text-align:right">`
+              + `<span class="ex-total">/ ${maxScore}</span>`
+              + (tier ? `<span class="tier ${tier.cls}">${tier.name}·${tier.desc}</span>` : '')
+              + `</div>`;
+          }).join('');
+      box.querySelectorAll('.ex-tot-in').forEach(inp => {
+        inp.addEventListener('change', () => Exam.saveTotal(inp.dataset.sid, inp.value));
+      });
+      if (stat) stat.textContent = `${Util.clsName(clsId)} · ${shNow.name}`
+        + ` · 已填 ${done0.length}/${students.length}`
+        + (avg0 === null ? '' : ` · 平均 ${avg0.toFixed(1)} 分`);
+      return;
+    }
+
     const recs = Store.list('exam_scores').filter(x => x.sheetId === cur);
     const scores = {};
     recs.forEach(x => {
@@ -15355,6 +15441,29 @@ const Exam = {
       date: sheet.date, sheetName: sheet.name,
       scoreRead: cur.read, scoreNews: cur.news, scoreTalk: cur.talk,
       score: total,
+    });
+    this.renderSheet();
+  },
+
+  /** ==10.12== 只录总分：存 score，单科一律不写（学生端就只显示一个总分） */
+  saveTotal(sid, val){
+    const sheetId = this._sheet();
+    const sheet = this.sheetById(sheetId);
+    if (!sheet || !sid) return;
+    const max = Number(sheet.max) || 300;
+    const v = String(val).trim();
+    const old = Store.list('exam_scores').find(x => x.sheetId === sheetId && x.studentId === sid);
+    if (v === ''){
+      if (old) Store.softDelete('exam_scores', old.id);
+      this.renderSheet();
+      return;
+    }
+    const n = Number(v);
+    if (isNaN(n) || n < 0 || n > max) return UI.toast('总分填 0–' + max);
+    Store.upsert('exam_scores', {
+      id: old ? old.id : null, sheetId, clsId: sheet.clsId, studentId: sid,
+      date: sheet.date, sheetName: sheet.name,
+      score: n,
     });
     this.renderSheet();
   },
@@ -19168,6 +19277,43 @@ const StuHome = {
       }
     }
 
+    /* ── 我的成绩（==10.12== A 朱印成绩单：只显示我自己的、最近一次有分的场次） ── */
+    const scCard = document.getElementById('stuScoreCard');
+    const scBox = document.getElementById('stuHomeScore');
+    if (scCard && scBox){
+      const sid2 = Stu.sid(), cid2 = Stu.clsId();
+      const mine2 = Store.list('exam_scores').filter(x => x && !x._d && x.studentId === sid2);
+      const sheets2 = Store.list('exam_sheets', (a, b) => (a.date || '') < (b.date || '') ? 1 : -1)
+        .filter(sh => sh && sh.clsId === cid2);
+      let hit = null;
+      for (const sh of sheets2){
+        const x = mine2.find(m => m.sheetId === sh.id);
+        if (!x) continue;
+        const t = EXAM.totalOf(x);
+        if (t !== undefined){ hit = { sh, t, x }; break; }
+      }
+      if (!hit){
+        scCard.style.display = 'none';
+      } else {
+        scCard.style.display = '';
+        const max = Number(hit.sh.max) || 300;
+        const tier = EXAM.tierOf(hit.t, max);
+        /* 印章内容跟场次名走：第一次/一模 → 考前一模，第二次 → 考前二模，其余 → 已发布 */
+        const nm = String(hit.sh.name || '');
+        const mm = /(一模|第一次)/.test(nm) ? '一模'
+          : (/(二模|第二次)/.test(nm) ? '二模' : '');
+        const seal = mm ? '<i>考前</i><i>' + mm + '</i>' : '<i>已发布</i>';
+        scBox.innerHTML = '<div class="sc-cap">博艺教育 · 模考成绩</div>'
+          + '<div class="sc-ttl">' + Util.esc(hit.sh.name || '模考') + '</div>'
+          + '<div class="sc-row"><b class="sc-num">' + hit.t + '</b>'
+          + '<span class="sc-of">/ ' + max + ' 分</span>'
+          + '<span class="sc-seal">' + seal + '</span></div>'
+          + '<div class="sc-bar"></div>'
+          + '<div class="sc-foot"><span>' + (tier ? tier.name + ' · ' + tier.desc : '') + '</span>'
+          + '<button class="sc-btn" onclick="App.go(\'stuExam\')">查看我的成绩 →</button></div>';
+      }
+    }
+
     /* ── 通知（==5.26== 走查 Y2：系统运维提醒不进学生公告 —— 教务端各处照旧） ── */
     const nb = document.getElementById('stuNotices');
     if (nb){
@@ -19992,14 +20138,17 @@ const StuExam = {
         .map(sh => {
           const x = mine.find(m => m.sheetId === sh.id);
           const total = x ? EXAM.totalOf(x) : undefined;
-          return { name: sh.name, date: sh.date, x, total,
-                   tier: total !== undefined ? EXAM.tierTotal(total) : null };
+          const max = Number(sh.max) || 300;
+          /* ==10.12== 只有总分的场次（一模这类）：不摆三行空的单科 */
+          const hasSubs = !!(x && [x.scoreRead, x.scoreNews, x.scoreTalk].some(v => v !== undefined && v !== null));
+          return { name: sh.name, date: sh.date, x, total, max, hasSubs,
+                   tier: total !== undefined ? EXAM.tierOf(total, max) : null };
         }).filter(r => r.total !== undefined);
       sb.innerHTML = rows.length ? rows.map(r => `
         <div class="item">
           <span class="grow">${Util.esc(r.name)} <span class="hint" style="display:inline;margin:0">${r.date}</span>
-            <br><span class="hint" style="display:inline;margin:0">朗读 ${Util.num(r.x.scoreRead)} · 播报 ${Util.num(r.x.scoreNews)} · 评述 ${Util.num(r.x.scoreTalk)}</span></span>
-          <b class="num" style="font-size:20px;flex-shrink:0">${r.total} / 300</b>
+            ${r.hasSubs ? `<br><span class="hint" style="display:inline;margin:0">朗读 ${Util.num(r.x.scoreRead)} · 播报 ${Util.num(r.x.scoreNews)} · 评述 ${Util.num(r.x.scoreTalk)}</span>` : ''}</span>
+          <b class="num" style="font-size:20px;flex-shrink:0">${r.total} / ${r.max}</b>
           ${r.tier ? `<span class="tier ${r.tier.cls}">${r.tier.name}</span>` : ''}
         </div>`).join('') : '<div class="empty">还没有你的成绩</div>';
     }
