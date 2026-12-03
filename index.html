@@ -2696,6 +2696,9 @@ body.board-mode .page.on > *{animation:none}
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bd-q-why b{font-weight:400;color:var(--red);opacity:.9;margin-right:.6em}
 .bd-q-why b.up{color:var(--green)}
+/* ==10.10== 账目补齐行：分数是本周累计、明细是当天，差额单独写一行说清楚 */
+.bd-q-rest{display:block;margin-top:2px;font-size:clamp(9px,.58vw,11.5px);letter-spacing:.04em;
+  color:rgba(139,128,114,.95);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bd-quant[data-n="1"] .bd-q-mid,
 .bd-quant[data-n="2"] .bd-q-mid{height:100%}
 .bd-quant[data-n="1"] .bd-q-why,
@@ -22846,7 +22849,16 @@ const Board = {
            ==11.29== 班分改周结：Quant.score(c.id, D) 取 D 那天所在周的班分（周一 100 起），
            行内理由仍只解释「今天这一笔」，跨天的旧账不往屏上搬。 */
         const logs = Store.list('quant_log').filter(x => x && !x._d && x.clsId === c.id && x.date === D);
-        return { name: c.name || '', v: Quant.score(c.id, D), plus: merge(logs, 1), minus: merge(logs, -1) };
+        /* ==10.10== 账要能算平（主理人 2026-12-03：「数字不对」）。
+           分数是「本周累计」，行内明细只解释今天 → 差额必须显式说出来，
+           否则教务扣完分一看数字没到自己算的数，就会以为没扣上。 */
+        const wr = Quant.weekRange(D);
+        const wkSum = Store.list('quant_log')
+          .filter(x => x && !x._d && x.clsId === c.id && x.date >= wr.from && x.date <= wr.to)
+          .reduce((s, x) => s + (Number(x.delta) || 0), 0);
+        const tdSum = logs.reduce((s, x) => s + (Number(x.delta) || 0), 0);
+        return { name: c.name || '', v: Quant.score(c.id, D), plus: merge(logs, 1), minus: merge(logs, -1),
+                 rest: wkSum - tdSum };
       })
       .sort((a, b) => b.v - a.v).slice(0, 5);
     /* ==5.54== 只有 2 个班时把行撑满整块高度、字放大；3 个班以上回落紧凑密度。
@@ -22867,7 +22879,9 @@ const Board = {
                + `<span class="bd-q-k">${String(i + 1).padStart(2, '0')}</span>`
                + `<span class="bd-q-mid"><span class="bd-q-n">${Util.esc(r.name)}</span>`
                + `<span class="bd-q-why"><span class="bd-q-w2">${col(r.plus)}`
-               + `<i class="bd-q-vline"></i>${col(r.minus, 1)}</span></span></span>`
+               + `<i class="bd-q-vline"></i>${col(r.minus, 1)}</span>`
+               + (r.rest ? `<span class="bd-q-rest">本周其他 ${r.rest > 0 ? '+' : '−'}${Math.abs(r.rest)}</span>` : '')
+               + `</span></span>`
                + `<b class="bd-q-v">${r.v}</b></div>`;
         }).join('')
       : '<div class="bd-q"><span class="bd-q-n" style="color:#8B8072">还没有班级</span></div>';
