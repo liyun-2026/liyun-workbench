@@ -6777,6 +6777,26 @@ const Util = {
     const v = String(Store.get('examDate') || '').trim();
     return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : this.EXAM_DATE_FALLBACK;
   },
+  /* ==10.09== 页面日期默认跟今天走（主理人 2026-12-03：每次都要手动调日期，忘看就整班错）。
+     口径：页面记住的日期只在「同一天内」有效 —— 一旦过了零点（或换了设备新的一天打开），
+     自动翻回当天；当天手动选的往日日期（补录）当场保持不动，不会被自己弹回来。 */
+  day(key){
+    const t = this.today();
+    const on = Store.get('_dayOn:' + key);
+    if (on !== t){
+      Store.set('_dayOn:' + key, t);
+      Store.set(key, t);
+      return t;
+    }
+    const v = Store.get(key);
+    return /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? v : t;
+  },
+  pickDay(key, v){
+    const t = this.today();
+    Store.set(key, v || t);
+    Store.set('_dayOn:' + key, t);
+    return Store.get(key);
+  },
   uid(){ return Date.now().toString(36) + Math.random().toString(36).slice(2,7); },
   dateOf(d){
     return d.getFullYear() + '-' +
@@ -9227,7 +9247,8 @@ const Weekend = {
   curDate(){
     const el = document.getElementById('wkDate');
     if (!el) return Util.today();
-    if (!el.value) el.value = Store.get('_wkDate') || Util.today();
+    const autoW = Util.day('_wkDate');
+    if (el.value !== autoW) el.value = autoW;
     return el.value || Util.today();
   },
 
@@ -9611,7 +9632,7 @@ const Att = {
   lateAsk(sid){
     if (!Auth.canEdit()) return UI.toast('授课老师为只读视角，考勤由教务老师操作');
     if (this.curPid() === '*') return UI.toast('先在上面选一个具体时段');
-    const date = Store.get('_attDate') || Util.today();
+    const date = Util.day('_attDate');
     const pid  = this.curPid();
     const rec  = Store.list('att:' + date).find(r => r.studentId === sid && this.pidOf(r) === pid);
     const cur  = (rec && rec.status === '迟到' && rec.lateMin) ? rec.lateMin : 1;
@@ -9664,7 +9685,7 @@ const Att = {
   /** 把一个人的状态写进当前时段（原 mark() 的按钮版改成印章版）；写完重画并重算量化 */
   write(sid, st, extra){
     if (!Auth.canEdit()) return UI.toast('授课老师为只读视角，考勤由教务老师操作');
-    const date = Store.get('_attDate') || Util.today();
+    const date = Util.day('_attDate');
     const pid = this.curPid();
     if (pid === '*') return UI.toast('先在上面选一个具体时段');
     const key = 'att:' + date;
@@ -9726,8 +9747,10 @@ const Att = {
   render(){
     this.bind();
     const dEl = document.getElementById('attDate');
-    if (dEl && !dEl.value) dEl.value = Store.get('_attDate') || Util.today();
-    const date = (dEl && dEl.value) || Store.get('_attDate') || Util.today();
+    /* ==10.09== 日期框每次渲染都对准「今天」：跨天自动翻，当天手选的往日日期不动 */
+    const autoD = Util.day('_attDate');
+    if (dEl && dEl.value !== autoD) dEl.value = autoD;
+    const date = (dEl && dEl.value) || autoD;
     if (date !== Store.get('_attDate')) Store.set('_attDate', date);
     this.fillSlot();
 
@@ -9992,7 +10015,7 @@ const Att = {
       if (keep) rc.value = keep;
     }
     const f = document.getElementById('attFrom'), t2 = document.getElementById('attTo');
-    const base = Store.get('_attDate') || Util.today();
+    const base = Util.day('_attDate');
     if (f && !f.value) f.value = base.slice(0, 8) + '01';
     if (t2 && !t2.value) t2.value = base;
   },
@@ -10006,7 +10029,7 @@ const Att = {
 
   allNormal(){
     if (!Auth.canEdit()) return UI.toast('授课老师为只读视角，考勤由教务老师操作');
-    const date = Store.get('_attDate') || Util.today();
+    const date = Util.day('_attDate');
     const pid = this.curPid();
     if (pid === '*') return UI.toast('先在上面选一个具体时段');
     const key = 'att:' + date;
@@ -10027,7 +10050,7 @@ const Att = {
   },
 
   pickSlot(v){ Store.set('_attSlot', v || this.SLOTS()[0].id); Store.set('_attSlotDay', Util.today()); this.render(); },
-  pickDate(v){ Store.set('_attDate', v || Util.today()); this.render(); },
+  pickDate(v){ Util.pickDay('_attDate', v); this.render(); },
   pickCls(v){ Store.set('_attCls', v); this.render(); },
 
   /* ══ 导出 ══
@@ -10044,7 +10067,7 @@ const Att = {
 
   /** 发班级群用的小结文案：只说人数和要留意的几个人 */
   copySummary(){
-    const date = Store.get('_attDate') || Util.today();
+    const date = Util.day('_attDate');
     const clsId = Store.get('_attCls');
     if (!clsId) return UI.toast('先选个班级');
     const pid = this.curPid();
@@ -10064,7 +10087,7 @@ const Att = {
   },
 
   exportDay(){
-    const date = Store.get('_attDate') || Util.today();
+    const date = Util.day('_attDate');
     const clsId = Store.get('_attCls');
     if (!clsId) return UI.toast('先选个班级');
     const pid = this.curPid();
@@ -10093,7 +10116,7 @@ const Att = {
   _month(){
     const el = document.getElementById('attMonth');
     if (el && el.value) return el.value;
-    return (Store.get('_attDate') || Util.today()).slice(0, 7);
+    return (Util.day('_attDate')).slice(0, 7);
   },
 
   /** 整月表：一行一个学员，一列一天。横向看完一个人整个月的出勤最直观。
@@ -13738,13 +13761,14 @@ const Homework = {
      ⚠️ 数据落在 hwchk:{日期}，前缀必须是 hwchk: 不能是 hw:
      后端按「hw:」前缀把作业登记过滤给授课老师，写成 hw: 开头会被当成作业登记、串了。 */
   chkCls(){ return Store.get('_hkCls'); },
-  chkDate(){ return Store.get('_hkDate') || Util.today(); },
+  chkDate(){ return Util.day('_hkDate'); },
   pickChkCls(v){ Store.set('_hkCls', v); this.renderChk(); },
-  pickChkDate(v){ Store.set('_hkDate', v || Util.today()); this.renderChk(); },
+  pickChkDate(v){ Util.pickDay('_hkDate', v); this.renderChk(); },
 
   renderChk(){
     const dEl = document.getElementById('hkDate');
-    if (dEl && !dEl.value) dEl.value = this.chkDate();
+    const autoH = this.chkDate();
+    if (dEl && dEl.value !== autoH) dEl.value = autoH;
     Util.fillCls('hkCls', '_hkCls');
     const box = document.getElementById('hkBody');
     if (!box) return;
@@ -14062,7 +14086,8 @@ const Night = {
 
   render(){
     const dEl = document.getElementById('nightDate');
-    if (!dEl.value) dEl.value = Store.get('_nightDate') || Util.today();
+    const autoD = Util.day('_nightDate');
+    if (dEl.value !== autoD) dEl.value = autoD;
     const date = dEl.value;
     if (date !== Store.get('_nightDate')) Store.set('_nightDate', date);
 
@@ -14119,7 +14144,7 @@ const Night = {
 
   mark(sid, st){
     if (!Auth.canEdit()) return UI.toast('授课老师为只读视角，晚自习由教务老师操作');
-    const date = Store.get('_nightDate') || Util.today();
+    const date = Util.day('_nightDate');
     const key = 'night:' + date;
     const rec = Store.list(key).find(r => r.studentId === sid);
     if (rec && rec.st === st){ Store.softDelete(key, rec.id); }   // 再点一下取消
@@ -14127,7 +14152,7 @@ const Night = {
     this.render();
   },
 
-  pickDate(v){ Store.set('_nightDate', v || Util.today()); this.render(); },
+  pickDate(v){ Util.pickDay('_nightDate', v); this.render(); },
   pickCls(v){ Store.set('_nightCls', v); this.render(); },
 
   /* ══ 自动加班级分（==10.07== 主理人 2026-12-02 定：加班级分、只取一档）══════════
@@ -14216,7 +14241,7 @@ const Note = {
 
   _date(){
     const el = document.getElementById('nightDate');
-    return (el && el.value) || Store.get('_nightDate') || Util.today();
+    return (el && el.value) || Util.day('_nightDate');
   },
   _cls(){
     const el = document.getElementById('nightCls');
@@ -17048,18 +17073,19 @@ const Record = {
   STATES: ['状态好', '一般', '需关注', '身体不适'],
 
   cls(){ return Store.get('_rcCls'); },
-  date(){ return Store.get('_rcDate') || Util.today(); },
+  date(){ return Util.day('_rcDate'); },
   meId(){ return Auth.me() ? Auth.me().id : ''; },
 
   render(){
     const dEl = document.getElementById('rcDate');
-    if (dEl && !dEl.value) dEl.value = this.date();
+    const autoR = this.date();
+    if (dEl && dEl.value !== autoR) dEl.value = autoR;
     Util.fillCls('rcCls', '_rcCls');
     this.renderBody();
   },
 
   pickCls(v){ Store.set('_rcCls', v); this.renderBody(); },
-  pickDate(v){ Store.set('_rcDate', v || Util.today()); this.renderBody(); },
+  pickDate(v){ Util.pickDay('_rcDate', v); this.renderBody(); },
 
   /** 我（当前登录的人）今天给这个学生留的那条记录 */
   mine(sid, date){
@@ -20836,7 +20862,7 @@ const Sign = {
   },
 
   /* ── 今日打卡一览 ── */
-  pickDate(v){ Store.set('_signDate', v); this.render(); },
+  pickDate(v){ Util.pickDay('_signDate', v); this.render(); },
   pickCls(v){ Store.set('_signCls', v); this.render(); },
 
   render(){
@@ -20862,8 +20888,9 @@ const Sign = {
     this.renderKey();
 
     const dateEl = document.getElementById('sgDate');
-    if (dateEl && !dateEl.value) dateEl.value = Store.get('_signDate') || Util.today();
-    const date = dateEl ? (dateEl.value || Util.today()) : Util.today();
+    const autoS = Util.day('_signDate');
+    if (dateEl && dateEl.value !== autoS) dateEl.value = autoS;
+    const date = dateEl ? (dateEl.value || autoS) : autoS;
 
     const clsId = Util.fillCls('sgCls', '_signCls');
     const box = document.getElementById('signToday');
@@ -20966,7 +20993,7 @@ const Sign = {
   /** 打卡页当前选的日期 / 打卡时段（设置里配的那个，跟考勤页共用一套） */
   curDate(){
     const el = document.getElementById('sgDate');
-    return (el && el.value) || Store.get('_signDate') || Util.today();
+    return (el && el.value) || Util.day('_signDate');
   },
   curPid(){
     /* ==5.63c== 「今日打卡」卡上可以切上午/下午 —— 切了就以切的那个为准（只认今天选的）。
