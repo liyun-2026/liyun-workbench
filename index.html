@@ -1502,11 +1502,13 @@ body.board-mode .mtabbar{display:none!important}
   }
 
   /* ── ① 今日（stuHome）：版序对齐样张 打卡→今天上课→今日作业→教务通知 ──
-     flex order 调序，DOM 一律不动（打卡卡里「去打卡/看记录」按钮原样）。 */
-  #page-stuHome.on > :nth-child(4){order:2}   /* 打卡卡 */
-  #page-stuHome.on > :nth-child(6){order:3}   /* 今天上什么课 */
-  #page-stuHome.on > :nth-child(7){order:4}   /* 今日作业 */
-  #page-stuHome.on > :nth-child(5){order:5}   /* 教务通知（样张「校园公告」位） */
+     flex order 调序，DOM 一律不动（打卡卡里「去打卡/看记录」按钮原样）。
+     ==10.16== 改用类名而非 :nth-child —— 往页面里插一张新卡（考试抽签卡）时，
+     序号会整体错位，几张卡就全排乱了。 */
+  #page-stuHome.on > .m2-k-sign{order:2}     /* 打卡卡 */
+  #page-stuHome.on > .m2-k-cls{order:3}      /* 今天上什么课 */
+  #page-stuHome.on > .m2-k-hw{order:4}       /* 今日作业 */
+  #page-stuHome.on > .m2-k-notice{order:5}   /* 教务通知（样张「校园公告」位） */
 
   /* ── ② 打卡（stuSign）：同心圆大盘换学府蓝（样张 m-checkin），四态色环原样 ── */
   #page-stuSign.on .punch{padding:18px 0 6px}
@@ -4106,6 +4108,53 @@ body.no-edit .nt-k, body.no-edit .nt-ck{cursor:default}
   #page-stuHome.on > .m2-k-cls{order:5}
   #page-stuHome.on > .m2-k-hw{order:6}
   #page-stuHome.on > .m2-k-notice{order:7}
+  /* ==10.16== 考试抽签卡：紧跟在「今日打卡」之后（order 3 原是空档） */
+  #page-stuHome.on > .dk-card{order:3}
+}
+
+/* ── 学生端「考试抽签卡」（==10.16== 主理人 2026-12-04 提供样张） ──
+   蓝卡头（英文小标 + 班级/序号/开考三个胶囊 + 姓名 + 「考前二模」胶带贴）
+   → 白页（备考/开考/结束三联 + 日期行 + 科目行）。整卡自成一色，不跟纸面令牌走。 */
+.dk-card{display:none;grid-column:1 / -1;margin:16px 0 0;max-width:560px;
+  border-radius:20px;overflow:hidden;background:#fff;
+  box-shadow:0 12px 32px rgba(28,48,132,.16),0 1px 0 rgba(255,255,255,.5) inset}
+.dk-hero{position:relative;padding:15px 16px 36px;color:#fff;overflow:hidden;
+  background:linear-gradient(133deg,#3145c8 0%,#4a63e6 50%,#384ecb 100%)}
+.dk-hero::after{content:"";position:absolute;right:-50px;top:-70px;width:240px;height:240px;border-radius:50%;
+  background:radial-gradient(circle,rgba(255,255,255,.18),transparent 68%);pointer-events:none}
+.dk-wm{position:absolute;right:8px;top:-12px;font-weight:700;font-size:112px;line-height:1;
+  color:rgba(255,255,255,.10);letter-spacing:-6px;pointer-events:none;font-variant-numeric:tabular-nums}
+.dk-eyebrow{position:relative;display:inline-flex;align-items:center;gap:7px;
+  padding:5px 13px;border-radius:999px;background:rgba(255,255,255,.16);
+  font-size:9.5px;letter-spacing:.18em;font-weight:500;white-space:nowrap}
+.dk-eyebrow i{width:6px;height:6px;border-radius:50%;background:#f7c74f;flex:none}
+.dk-sub{position:relative;margin:14px 0 0;font-size:13px;letter-spacing:.04em;opacity:.94}
+.dk-name{position:relative;font-size:44px;font-weight:700;letter-spacing:.04em;line-height:1.1;
+  margin:6px 0 14px;text-shadow:0 2px 12px rgba(10,24,90,.18)}
+.dk-chips{position:relative;display:flex;flex-wrap:wrap;gap:8px;align-items:center;z-index:2}
+.dk-chip{padding:7px 15px;border-radius:999px;background:rgba(255,255,255,.19);
+  font-size:13px;font-weight:600;letter-spacing:.02em;backdrop-filter:blur(2px)}
+.dk-chip.gold{background:#f6c750;color:#3a2a06;box-shadow:0 5px 14px rgba(246,199,80,.34)}
+.dk-sheet{position:relative;margin-top:-18px;background:#fff;border-radius:22px 22px 0 0;
+  padding:18px 14px 15px}
+.dk-times{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+.dk-t{border:1px solid #e7ebf5;background:#f8faff;border-radius:16px;padding:12px 3px 11px;text-align:center}
+.dk-t b{display:block;font-size:11.5px;font-weight:600;color:#6b7a9c}
+.dk-t i{display:block;font-style:normal;font-size:25px;font-weight:800;color:#1d2b50;
+  margin:5px 0 4px;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.dk-t s{display:block;text-decoration:none;font-size:10.5px;color:#93a0bb}
+.dk-t.on{border:1.6px solid #3f5ad4;background:#fff;box-shadow:0 6px 16px rgba(63,90,212,.15)}
+.dk-t.on b, .dk-t.on i{color:#3f5ad4}
+.dk-t.on s{color:#5a6b96}
+.dk-row{display:flex;gap:10px;align-items:flex-start;margin:14px 0 0}
+.dk-ic{flex:none;width:30px;height:30px;border-radius:9px;background:#eef2fe;color:#3f5ad4;
+  display:flex;align-items:center;justify-content:center;font-family:var(--serif);
+  font-size:13px;font-weight:700;line-height:1}
+.dk-row b{display:block;font-size:14.5px;font-weight:600;color:#1b2540;letter-spacing:.01em}
+.dk-row s{display:block;text-decoration:none;font-size:11.5px;color:#8b97b1;margin-top:3px;line-height:1.45}
+@media (min-width:1100px){
+  .dk-card{margin-left:0}
+  .dk-name{font-size:40px}
 }
 </style>
 </head>
@@ -5873,6 +5922,9 @@ var Icon = {
         <h2><svg class="ic ic-inline" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ic-target"></use></svg> 打卡</h2>
         <div id="stuHomeSign"></div>
       </div>
+      <!-- ==10.16== 考试抽签卡（主理人 2026-12-04 样张）：有抽签顺序才出卡，没有整张不显示。
+           内容由 StuHome.render 用 exam_draws 里本人那条填；样式见 .dk-*（独立蓝色，不跟纸面令牌）。 -->
+      <div class="dk-card" id="stuDrawCard" style="display:none"></div>
       <!-- ==10.12== 我的成绩（主理人 2026-12-03：「给我一个查看分数的小卡片」，A 朱印成绩单）。
            只有真有成绩时才显示，没成绩整张卡不出现，不白占版面。 -->
       <div class="card wide m2-k-score" id="stuScoreCard" style="display:none">
@@ -15112,12 +15164,14 @@ const Exam = {
     const draws = Store.list('exam_draws', (a,b) => (a.at||0) < (b.at||0) ? 1 : -1);
     const cur = draws[0];
     if (!cur){ box.innerHTML = '<div class="empty">还没有抽过签。上面填个名字，点「开抽」。</div>'; if (stat) stat.textContent = ''; return; }
-    const order = Draw.order(cur.ids || [], cur.seed);
+    const order = Draw.list(cur);
     if (stat) stat.textContent = `${Util.esc(cur.name)} · ${order.length} 人 · 第 ${cur.round || 1} 次抽签 · ${Util.esc(Util.dispName('', cur.by))}`;
     box.innerHTML = order.map((id, i) => `
       <div class="item">
         <span class="hint num" style="margin:0;width:44px;flex-shrink:0">${i+1}</span>
         <span class="grow">${Util.esc(Util.stuName(id) || id)}</span>
+        ${(cur.times && cur.times[id] && cur.times[id].start)
+          ? `<span class="hint" style="margin:0;flex-shrink:0">${Util.esc(cur.times[id].prep)} 备考 · <b style="color:var(--text)">${Util.esc(cur.times[id].start)}</b> 开考</span>` : ''}
       </div>`).join('');
   },
 
@@ -15140,8 +15194,11 @@ const Exam = {
   copyDraw(){
     const cur = Store.list('exam_draws', (a,b) => (a.at||0) < (b.at||0) ? 1 : -1)[0];
     if (!cur) return UI.toast('还没有抽过签');
-    const order = Draw.order(cur.ids || [], cur.seed);
-    Util.copy(`${cur.name} · 出场顺序\n` + order.map((id, i) => `${i+1}. ${Util.stuName(id) || id}`).join('\n'));
+    const order = Draw.list(cur);
+    Util.copy(`${cur.name} · 出场顺序\n` + order.map((id, i) => {
+      const t = (cur.times && cur.times[id]) || {};
+      return `${i+1}. ${Util.stuName(id) || id}` + (t.start ? `　${t.prep} 备考 / ${t.start} 开考` : '');
+    }).join('\n'));
   },
 
   renderAI(){
@@ -19085,6 +19142,51 @@ const Draw = {
       [a[i], a[j]] = [a[j], a[i]];
     }
     return a;
+  },
+
+  /* ==10.16== 二模起改用「导入的真实抽签顺序」（Excel 里排好的），不再靠种子随机洗。
+     order 字段 = 按出场先后排好的 studentId 数组；老记录没有 order 就还按种子算，兼容。 */
+  list(d){
+    if (d && Array.isArray(d.order) && d.order.length) return d.order.slice();
+    return this.order((d && d.ids) || [], d && d.seed);
+  },
+
+  /** 我在这场抽签里的位置与三个时间点；不在名单里返回 null */
+  slot(d, sid){
+    const list = this.list(d);
+    const i = list.indexOf(sid);
+    if (i < 0) return null;
+    const t = (d && d.times && d.times[sid]) || {};
+    return {
+      no: t.no || (i + 1),
+      prep:  t.prep  || (t.start ? this._plus(t.start, -15) : ''),
+      start: t.start || '',
+      end:   t.end   || (t.start ? this._plus(t.start, 5) : ''),
+    };
+  },
+
+  /** 最近一场「本人有份、且没过期」的抽签（学生主页卡用） */
+  mine(sid){
+    if (!sid) return null;
+    const today = Util.today();
+    const ds = Store.list('exam_draws', (a, b) => (a.at || 0) < (b.at || 0) ? 1 : -1);
+    for (const d of ds){
+      if (!d || d._d) continue;
+      /* 没写日期的老记录（种子抽签那批）不挂卡：卡片只服务「有明确考试日」的场次 */
+      if (!d.date || d.date < today) continue;
+      const slot = this.slot(d, sid);
+      if (slot) return { d, slot };
+    }
+    return null;
+  },
+
+  /** "08:50" + 5 → "08:55"（老记录没存时间时的兜底推导） */
+  _plus(hm, min){
+    const m = /^(\d{1,2}):(\d{2})$/.exec(String(hm || ''));
+    if (!m) return '';
+    let t = (+m[1]) * 60 + (+m[2]) + min;
+    t = ((t % 1440) + 1440) % 1440;
+    return String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
   }
 };
 
@@ -19378,6 +19480,53 @@ const StuHome = {
           + '<div class="sc-bar"></div>'
           + '<div class="sc-foot">' + (tier ? '<span>' + tier.name + ' · ' + tier.desc + '</span>' : '')
           + '<button class="sc-btn" onclick="App.go(\'stuExam\')">查看我的成绩 →</button></div>';
+      }
+    }
+
+    /* ── 考试抽签卡（==10.16== 主理人 2026-12-04 样张：蓝卡 + 白页三联时间） ──
+       有「本人有份、且还没过期」的抽签才出卡；没有就整张不显示。
+       序号与三个时间点全部来自 exam_draws 里那条记录的 times（按 Excel 导入的真实顺序）。 */
+    const dk = document.getElementById('stuDrawCard');
+    if (dk){
+      const hit = Draw.mine(Stu.sid());
+      if (!hit){ dk.style.display = 'none'; }
+      else {
+        const d = hit.d, s = hit.slot;
+        const me = Stu.rec();
+        const nm = (me && me.name) || Auth.name() || '';
+        const clsShort = String(Util.clsName(Stu.clsId()) || '').replace(/^考前/, '').replace(/班$/, ' 班');
+        const subTxt = clsShort ? ('考前 ' + clsShort + ' · 考试抽签卡') : '考试抽签卡';
+        const dt = new Date(String(d.date || '').replace(/-/g, '/'));
+        const ymd = isNaN(dt.getTime()) ? '' :
+          (dt.getFullYear() + ' 年 ' + (dt.getMonth() + 1) + ' 月 ' + dt.getDate() + ' 日（周' + '日一二三四五六'[dt.getDay()] + '）');
+        const t = v => Util.esc(v || '--:--');
+        const startShort = String(s.start || '').replace(/^0/, '');
+        dk.innerHTML =
+            '<div class="dk-hero">'
+          +   '<div class="dk-wm">' + String(s.no).padStart(2, '0') + '</div>'
+          +   '<div class="dk-eyebrow"><i></i>EXAM ADMISSION CARD · 2026</div>'
+          +   '<div class="dk-sub">' + Util.esc(subTxt) + '</div>'
+          +   '<div class="dk-name">' + Util.esc(nm) + '</div>'
+          +   '<div class="dk-chips">'
+          +     '<span class="dk-chip">' + Util.esc(clsShort || '本班') + '</span>'
+          +     '<span class="dk-chip">第 ' + s.no + ' 位</span>'
+          +     (s.start ? '<span class="dk-chip gold">' + Util.esc(startShort) + ' 准时开考</span>' : '')
+          +   '</div>'
+          + '</div>'
+          + '<div class="dk-sheet">'
+          +   '<div class="dk-times">'
+          +     '<div class="dk-t"><b>备考时间</b><i>' + t(s.prep) + '</i><s>进入备考室</s></div>'
+          +     '<div class="dk-t on"><b>开考时间</b><i>' + t(s.start) + '</i><s>准时开考</s></div>'
+          +     '<div class="dk-t"><b>结束时间</b><i>' + t(s.end) + '</i><s>考试结束</s></div>'
+          +   '</div>'
+          +   (ymd ? '<div class="dk-row"><span class="dk-ic">日</span><div><b>' + Util.esc(ymd) + '</b>'
+          +     '<s>考试当天，请提前规划好出行时间</s></div></div>' : '')
+          +   '<div class="dk-row"><span class="dk-ic">科</span><div><b>作品朗读 · 新闻播报 · 话题评述</b>'
+          +     '<s>三科同场连续考完，全程 5 分钟</s></div></div>'
+          + '</div>';
+        /* 注意：CSS 里 .dk-card 默认 display:none，这里必须给个具体值（'block'），
+           赋空串等于「回到样式表」，卡片会又变回隐藏。 */
+        dk.style.display = 'block';
       }
     }
 
@@ -20185,7 +20334,7 @@ const StuExam = {
       const ds = Store.list('exam_draws', (a,b) => (a.at||0) < (b.at||0) ? 1 : -1)
                       .filter(x => x && Array.isArray(x.ids) && x.ids.indexOf(sid) >= 0);
       box.innerHTML = ds.length ? ds.map(d => {
-        const order = Draw.order(d.ids, d.seed);
+        const order = Draw.list(d);
         const idx = order.indexOf(sid) + 1;
         return `<div class="item">
           <span class="grow">${Util.esc(d.name || '抽签')}
