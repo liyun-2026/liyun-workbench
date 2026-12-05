@@ -3955,6 +3955,124 @@ body.no-edit .nt-k, body.no-edit .nt-ck{cursor:default}
 }
 @media (max-width:1000px){ .bd-cdk{display:none} .bd-cdwrap{padding:0 10px} }
 
+/* ════ exam · 模拟考试环播（==10.17== 第四个看板页面）════════════════════
+   主理人 2026-12-05：「参照模拟考试封面 ppt 的颜色和文字，做一个考试面板，
+   下方按抽签顺序 + 备考/开考时间逐条环播，卡片参照昨天的抽签卡」。
+   配色取自封面 ppt：底 #2F5597（主题色 accent1 亮度 75%）深蓝 + 白字；金 #F2C230 只用在一个点上。
+   内容全部是真实数据：exam_draws 里的 order/times，环播每 9 秒翻一位。 */
+#page-board[data-mode="exam"] .bdv-exam{display:flex}
+
+.bdv-exam{
+  --ink:#f5f7fb; --dim:rgba(245,247,251,.62); --rule:rgba(255,255,255,.14);
+  --gold:#f2c230;
+  background:
+    radial-gradient(1200px 700px at 8% -20%, rgba(70,96,220,.28), transparent 62%),
+    radial-gradient(900px 560px at 100% 120%, rgba(10,26,70,.55), transparent 60%),
+    linear-gradient(158deg,#2f5597 0%,#27467f 46%,#1e3565 100%);
+  color:var(--ink);
+  padding:clamp(12px,1.9vh,22px) clamp(16px,2.1vw,40px);
+  font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;
+  position:relative; overflow:hidden;
+}
+.bdv-exam::after{
+  content:"2027"; position:absolute; right:-18px; top:-46px; z-index:0;
+  font-family:var(--serif); font-weight:700; font-size:clamp(120px,16vw,280px); line-height:1;
+  color:rgba(255,255,255,.045); letter-spacing:-.04em; pointer-events:none;
+}
+.bdv-exam .bd-clock2{font-size:clamp(34px,3.6vw,66px)}
+.bdv-exam .bd-cdwrap{padding:0 clamp(10px,1.2vw,22px);gap:clamp(6px,.8vw,13px)}
+.bdv-exam .bd-cdv{font-size:clamp(26px,2.7vw,50px)}
+.bdv-exam .bd-cdk{font-size:clamp(9px,.8vw,14px);letter-spacing:.3em;padding-left:11px}
+.bdv-exam .bd-cdu{font-size:clamp(11px,.86vw,15px)}
+
+/* ── 考试面板：封面那三行（省统考 → 集训 → 时间人数） ── */
+.ebd-head{flex:0 0 auto;position:relative;z-index:1;padding:clamp(4px,1.2vh,16px) 0 clamp(4px,1vh,12px)}
+.ebd-kicker{font-size:clamp(10px,.84vw,15px);letter-spacing:.42em;text-indent:.42em;
+  color:rgba(255,255,255,.74);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ebd-title{margin:clamp(6px,1.1vh,13px) 0 0;font-family:var(--serif);font-weight:700;
+  font-size:clamp(24px,2.9vw,54px);line-height:1.1;letter-spacing:.05em;color:#fff}
+.ebd-title em{font-style:normal;color:#ffd964;padding-left:.14em}
+.ebd-meta{display:flex;align-items:center;gap:clamp(9px,1.1vw,20px);margin-top:clamp(7px,1.2vh,14px);
+  font-size:clamp(11px,.9vw,17px);letter-spacing:.1em;color:rgba(255,255,255,.84)}
+.ebd-meta i{width:1px;height:1em;background:var(--rule);flex:none}
+.ebd-meta b{font-weight:700;color:#ffd964;letter-spacing:.02em}
+
+/* ── 三卡并排：左＝候场 / 中＝备考 / 右＝考试中（==10.17d== 主理人 2026-12-05 定稿）──
+   版式＝「内嵌铭牌」：白卡当底，蓝缩成一块嵌在卡里的圆角挂牌（约占两成），
+   其余交给三联时间与倒计时。右卡给高亮描边与上浮，一眼看出「现在在考谁」。 */
+.ebd-stage{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr 1.07fr;
+  gap:clamp(10px,1.15vw,22px);align-items:stretch;position:relative;z-index:1;
+  padding:clamp(6px,1.2vh,14px) 0 0}
+.ebd-card{display:flex;flex-direction:column;min-height:0;border-radius:clamp(12px,1.1vw,20px);
+  overflow:hidden;background:#fff;box-shadow:0 18px 46px rgba(6,16,48,.4);
+  animation:ebdIn .5s cubic-bezier(.2,.7,.3,1) both}
+@keyframes ebdIn{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.ebd-card.live{box-shadow:0 0 0 3px rgba(255,214,100,.62),0 28px 64px rgba(6,16,48,.52);
+  transform:translateY(-4px)}
+.ebd-card.live .ebd-hero{background:linear-gradient(150deg,#1f2f9a 0%,#2b40bd 46%,#22319a 100%)}
+
+.ebd-hero{flex:0 0 auto;position:relative;overflow:hidden;color:#fff;
+  display:flex;flex-direction:column;justify-content:center;align-items:flex-start;
+  margin:clamp(9px,1.3vh,16px) clamp(9px,1vw,16px) 0;
+  border-radius:clamp(9px,.9vw,15px);
+  padding:clamp(8px,1.2vh,15px) clamp(11px,1.1vw,20px) clamp(7px,1vh,13px);
+  background:linear-gradient(150deg,#22329a 0%,#2f45c2 48%,#26379f 100%)}
+.ebd-hero::after{content:"";position:absolute;right:-60px;top:-70px;width:280px;height:280px;border-radius:50%;
+  background:radial-gradient(circle,rgba(255,255,255,.16),transparent 68%)}
+.ebd-wm{position:absolute;right:0;bottom:-12px;z-index:0;
+  font-family:var(--serif);font-weight:700;line-height:.78;letter-spacing:-.06em;
+  font-size:clamp(48px,4.2vw,78px);color:rgba(255,255,255,.13)}
+.ebd-pos{position:relative;z-index:1;display:inline-flex;align-items:center;gap:8px;
+  padding:4px 13px;border-radius:999px;background:rgba(255,255,255,.16);
+  font-size:clamp(10px,.78vw,14px);letter-spacing:.12em}
+.ebd-pos .sep{opacity:.45;margin:0 -2px}
+.ebd-pos b{font-weight:700}
+.ebd-name{position:relative;z-index:1;font-family:var(--serif);font-weight:700;
+  font-size:clamp(24px,2.6vw,46px);line-height:1;letter-spacing:.04em;
+  margin:clamp(5px,.8vh,11px) 0 clamp(5px,.7vh,10px);text-shadow:0 4px 22px rgba(8,20,80,.3)}
+.ebd-tags{position:relative;z-index:1;display:flex;flex-wrap:wrap;gap:clamp(5px,.6vw,10px)}
+.ebd-tag{padding:4px 13px;border-radius:999px;background:rgba(255,255,255,.18);
+  font-size:clamp(10px,.84vw,15px);letter-spacing:.04em}
+.ebd-tag.gold{background:var(--gold);color:#3a2a06;font-weight:700}
+.ebd-tag.live{background:#42b47b;color:#0b2a1b;font-weight:700;box-shadow:0 6px 18px rgba(66,180,123,.3)}
+.ebd-tag.done{background:rgba(255,255,255,.1);color:rgba(255,255,255,.62)}
+
+.ebd-sheet{flex:1;min-height:0;background:#fff;color:#1b2540;display:flex;flex-direction:column;
+  justify-content:space-between;
+  padding:clamp(9px,1.4vh,17px) clamp(10px,1.1vw,18px) clamp(8px,1.2vh,15px)}
+.ebd-times{flex:1;min-height:0;display:flex;flex-direction:column;gap:clamp(5px,.9vh,12px)}
+.ebd-t{flex:1;display:flex;align-items:center;justify-content:space-between;text-align:left;
+  border:1px solid #e3e9f7;background:#f8faff;border-radius:clamp(8px,.8vw,14px);
+  padding:0 clamp(8px,.9vw,16px)}
+.ebd-t b{font-size:clamp(10px,.78vw,14px);font-weight:600;color:#6b7a9c;letter-spacing:.06em}
+.ebd-t i{display:block;font-style:normal;font-weight:800;letter-spacing:-.02em;
+  font-size:clamp(19px,2.05vw,38px);color:#1d2b50;margin:0;font-variant-numeric:tabular-nums}
+.ebd-t.on{border:2px solid #3f5ad4;background:#fff;box-shadow:0 6px 16px rgba(63,90,212,.18)}
+.ebd-t.on b, .ebd-t.on i{color:#3f5ad4}
+.ebd-cd{margin-top:clamp(7px,1.1vh,13px);text-align:center;font-size:clamp(10px,.76vw,13px);color:#8b97b1}
+.ebd-cd b{color:#3f5ad4;font-weight:700}
+.ebd-subj{margin-top:4px;text-align:center;font-size:clamp(9px,.7vw,12px);color:#b6bed0;letter-spacing:.02em}
+.ebd-empty{flex:1;display:flex;align-items:center;justify-content:center;
+  font-size:clamp(12px,.9vw,18px);color:#9aa6bd;letter-spacing:.2em}
+
+/* ── 底带：进度 + 已考人数 ── */
+.ebd-foot{flex:0 0 auto;display:flex;align-items:center;gap:clamp(12px,1.4vw,26px);
+  padding:clamp(8px,1.4vh,16px) 0 0;position:relative;z-index:1}
+.ebd-bar{flex:1;height:4px;border-radius:3px;background:rgba(255,255,255,.18);overflow:hidden}
+.ebd-bar i{display:block;height:100%;width:0;border-radius:3px;
+  background:linear-gradient(90deg,#8ea2ff,#ffd964);transition:width .8s ease}
+.ebd-next{flex:none;font-size:clamp(11px,.86vw,15px);letter-spacing:.05em;color:rgba(255,255,255,.72)}
+.ebd-next b{color:#fff;font-size:1.18em;font-weight:600}
+.ebd-next i{font-style:normal;color:rgba(255,255,255,.5)}
+
+
+@media (max-width:1240px){
+  .bdv-exam .bd-clock2{font-size:clamp(30px,3.2vw,48px)}
+  .bdv-exam .bd-cdv{font-size:clamp(23px,2.5vw,32px)}
+  .ebd-name{font-size:clamp(21px,4.6vw,34px)}
+  .ebd-t i{font-size:clamp(16px,1.7vw,26px)}
+}
+
 /* ════ night · 晚自习过关榜（==10.03== 第三个看板页面）════════════════════
    一块屏两件事：中间把「今天这一场晚自习」写明白，下面红榜已通关 / 蓝榜未通关。
    数据与晚自习页同一把键 night:<日期>、同一份请假口径，教务点一下这里半分钟内跟着变。 */
@@ -5612,6 +5730,52 @@ var Icon = {
           <div class="bd-bot2">
             <div class="bd-marq"><div class="bd-marq-in" data-bd="marq"></div></div>
             <div class="bd-motto2">博学宏才 · 艺德卓绝</div>
+          </div>
+        </div>
+
+        <!-- ── exam · 模拟考试环播（==10.17== 第四个模式）──
+             上半＝封面 ppt 那三行（省统考 / 集训 / 时间人数）；下半＝三卡并排：
+             左＝候场、中＝备考、右＝考试中（主理人 2026-12-05：要三个人一起看，不是一条一条翻）。
+             卡里的姓名/序号/时间全来自 exam_draws 的 order + times，一个假名字都不写。 -->
+        <div class="bdv bdv-exam">
+          <div class="bd-top2">
+            <div class="bd-brand">
+              <img class="bd-mark" src="assets/brand-plate.png"
+                   srcset="assets/brand-plate.png 1x, assets/brand-plate@2x.png 2x, assets/brand-plate@3x.png 3x"
+                   alt="博艺教育 · 砺蕴" draggable="false">
+              <div class="bd-bn"><div class="bd-bn1">博艺教务系统</div><div class="bd-bn2">BOYI EDUCATION · ACADEMIC ADMINISTRATION</div></div>
+            </div>
+            <div class="bd-cdwrap" data-examdays>
+              <span class="bd-cdk">距统考</span>
+              <b class="bd-cdv" data-bd="examdays">--</b>
+              <span class="bd-cdu">天</span>
+            </div>
+            <div class="bd-tright2">
+              <div class="bd-clock2"><span data-bd="clockHM">--:--</span><span class="sec" data-bd="clocksec">:--</span></div>
+              <div class="bd-tmeta"><div class="bd-d1" data-bd="date">—</div><div class="bd-d2">模拟考试 · 抽签顺序</div></div>
+            </div>
+          </div>
+
+          <div class="ebd-head">
+            <div class="ebd-kicker" id="ebdKicker">河南省 2027 普通高等学校招生 · 播音与主持类专业省统考</div>
+            <h1 class="ebd-title" id="ebdTitle">博艺教育 2027 届考前集训<em>第二次模拟考试</em></h1>
+            <div class="ebd-meta">
+              <span id="ebdDate">2026 年 12 月 5 日 · 周六</span><i></i>
+              <span id="ebdFirst">08:30 开考</span><i></i>
+              <span>共 <b id="ebdCount">—</b> 人</span><i></i>
+              <span id="ebdClss">考前 05 / 06 班</span>
+            </div>
+          </div>
+
+          <div class="ebd-stage">
+            <div class="ebd-card" id="ebdCardL"></div>
+            <div class="ebd-card" id="ebdCardM"></div>
+            <div class="ebd-card" id="ebdCardR"></div>
+          </div>
+
+          <div class="ebd-foot">
+            <div class="ebd-bar"><i id="ebdBar"></i></div>
+            <div class="ebd-next" id="ebdNext">—</div>
           </div>
         </div>
       </div>
@@ -22424,7 +22588,7 @@ const Board = {
      下次开机落在上次的模式；首次默认 sign（扫码是这块屏的本职）。
      5.23 的六面板槽位 + 拖拽调序体系整体下线：两模式为固定构图，拖拽不适用。 */
   /* ==10.03== 第三个模式：晚自习过关榜（红榜已通关 / 蓝榜未通关） */
-  MODES: { sign: '签到立牌', dash: '信息中枢', night: '晚自习过关' },
+  MODES: { sign: '签到立牌', dash: '信息中枢', night: '晚自习过关', exam: '模拟考试' },
 
   mode(){
     try { const m = Store.get('_boardMode'); if (this.MODES[m]) return m; } catch(e){}
@@ -22435,12 +22599,13 @@ const Board = {
     if (!this.MODES[m] || m === this.mode()) return;
     Store.set('_boardMode', m);
     this.applyMode();
-    /* 晚自习榜不等下一趟 30 秒轮询，切过去立刻就得有内容 */
+    /* 晚自习榜 / 模拟考试环播都不等下一趟 30 秒轮询，切过去立刻就得有内容 */
     if (m === 'night') this.paintNight();
+    if (m === 'exam') this.paintExam(true);
   },
 
   /* 按钮按「签到 → 信息中枢 → 晚自习 → 签到」轮转，三块屏一按就走一圈 */
-  _order: ['sign', 'dash', 'night'],
+  _order: ['sign', 'dash', 'night', 'exam'],
   toggleMode(){
     const o = this._order;
     this.setMode(o[(o.indexOf(this.mode()) + 1) % o.length]);
@@ -22880,6 +23045,211 @@ const Board = {
     { t: '19:30', p: 0.80, s: 10 }
   ],
 
+  /* ══ exam · 模拟考试（==10.17== 第四个看板模式）══════════════
+     三卡并排：左＝候场 / 中＝备考 / 右＝考试中（主理人 2026-12-05：「要三个人一起看」）。
+     位置不靠翻页，全靠服务端时间推算 —— 到点谁上场、谁进备考室，屏幕自己就换。
+     数据只认 exam_draws 的 order + times，一个假名字都不写。 */
+  _exRows: null, _exSig: '',
+
+  /** 今天及以后最近的一场抽签；都考完了就退回「最近考过的那一场」并标记 past */
+  examDraw(){
+    const today = this.serverDate();
+    const ds = Store.list('exam_draws', (a, b) => (a.at || 0) < (b.at || 0) ? 1 : -1);
+    let latest = null;
+    for (const d of ds){
+      if (!d || d._d || !d.date) continue;
+      if (String(d.date) >= today) return { d, past: false };
+      if (!latest || String(d.date) > String(latest.date)) latest = d;
+    }
+    return latest ? { d: latest, past: true } : null;
+  },
+
+  /** 把一场抽签摊成「一行一个人」：序号 / 姓名 / 班级 / 三个时间点 */
+  examRows(){
+    const hit = this.examDraw();
+    if (!hit) return null;
+    const d = hit.d;
+    const order = (typeof Draw !== 'undefined') ? Draw.list(d) : (d.ids || []);
+    if (!order.length) return null;
+    const stu = {}, cls = {};
+    Store.list('students').forEach(x => { if (x && x.id) stu[x.id] = x; });
+    Store.list('classes').forEach(x => { if (x && x.id) cls[x.id] = x.name; });
+    const rows = order.map((sid, i) => {
+      const st = stu[sid] || {};
+      const t = (d.times && d.times[sid]) || {};
+      const start = t.start || '';
+      const prep = t.prep || (start ? Draw._plus(start, -15) : '');
+      const end = t.end || (start ? Draw._plus(start, 5) : '');
+      const cn = String(cls[st.classId] || '').replace(/^考前/, '').replace(/班$/, ' 班');
+      return { sid, no: t.no || (i + 1), name: st.name || Util.stuName(sid) || '—',
+               cls: cn || '—', prep, start, end };
+    });
+    return { d, rows, past: hit.past };
+  },
+
+  /** 服务端校正后的「今天的第几分钟」 */
+  examNowMin(){
+    const d = new Date(Date.now() + this._off);
+    return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60;
+  },
+  _hm2min(hm){ const m = /^(\d{1,2}):(\d{2})$/.exec(String(hm || '')); return m ? (+m[1]) * 60 + (+m[2]) : -1; },
+
+  /** done / live / prep / wait —— 这一位此刻处在哪一段 */
+  examState(r, nowMin){
+    const p = this._hm2min(r.prep), s = this._hm2min(r.start), e = this._hm2min(r.end);
+    if (e >= 0 && nowMin >= e) return 'done';
+    if (s >= 0 && nowMin >= s) return 'live';
+    if (p >= 0 && nowMin >= p) return 'prep';
+    return 'wait';
+  },
+
+  /** 挑出三张卡该放谁：[左＝候场, 中＝备考, 右＝在考]。全考完后右卡停在最后一位。 */
+  examPicks(nowM){
+    const rows = this._exRows || [];
+    if (!rows.length) return null;
+    const st = i => this.examState(rows[i], nowM);
+    let ri = -1;
+    for (let i = 0; i < rows.length; i++) if (st(i) === 'live'){ ri = i; break; }
+    if (ri < 0) for (let i = 0; i < rows.length; i++) if (st(i) === 'done') ri = i;
+    if (ri < 0) ri = 0;
+    /* 中/左就是右卡后头两位；到末尾了往前收，三张永远不重人 */
+    let mi = ri + 1, li = ri + 2;
+    if (mi > rows.length - 1){ mi = Math.max(0, ri - 1); li = Math.max(0, ri - 2); }
+    if (li > rows.length - 1) li = Math.max(0, ri - 1);
+    if (li === mi) li = Math.max(0, mi - 1);
+    return [li, mi, ri];
+  },
+
+  /** 整场重画：换场次、换日期、重新进看板时走这里（上半的封面三行 + 三张卡） */
+  paintExam(force){
+    const src = this.examRows();
+    const kick = document.getElementById('ebdKicker');
+    const ttl = document.getElementById('ebdTitle');
+    const cards = ['ebdCardL', 'ebdCardM', 'ebdCardR'];
+
+    if (!src){
+      if (kick) kick.textContent = '博艺教育 · 2027 届考前集训';
+      if (ttl) ttl.innerHTML = '还没有模拟考试的抽签记录';
+      ['ebdDate', 'ebdFirst', 'ebdClss'].forEach(id => { const el = document.getElementById(id); if (el) el.textContent = '—'; });
+      const c0 = document.getElementById('ebdCount'); if (c0) c0.textContent = '—';
+      cards.forEach(id => { const el = document.getElementById(id); if (el) el.innerHTML = '<div class="ebd-empty">暂无抽签</div>'; });
+      const bar = document.getElementById('ebdBar'); if (bar) bar.style.width = '0%';
+      const nx = document.getElementById('ebdNext'); if (nx) nx.textContent = '等教务排考';
+      this._exRows = null;
+      return;
+    }
+
+    const { d, rows, past } = src;
+    const dt = new Date(String(d.date).replace(/-/g, '/'));
+    const wk = isNaN(dt.getTime()) ? '' : '日一二三四五六'[dt.getDay()];
+    const ymd = isNaN(dt.getTime()) ? String(d.date) :
+      (dt.getFullYear() + ' 年 ' + (dt.getMonth() + 1) + ' 月 ' + dt.getDate() + ' 日（周' + wk + '）');
+    const first = rows[0] || {};
+    const clsSet = [];
+    rows.forEach(r => { const c = r.cls.replace(/\s/g, '').replace(/班$/, ''); if (c && c !== '—' && clsSet.indexOf(c) < 0) clsSet.push(c); });
+    const nm = String(d.name || '模拟考试');
+    const mm = /(二模|第二次)/.test(nm) ? '第二次模拟考试'
+             : (/(一模|第一次)/.test(nm) ? '第一次模拟考试' : nm);
+
+    if (kick) kick.textContent = '河南省 2027 普通高等学校招生 · 播音与主持类专业省统考';
+    if (ttl) ttl.innerHTML = '博艺教育 2027 届考前集训<em>' + Util.esc(mm) + '</em>';
+    const e1 = document.getElementById('ebdDate'); if (e1) e1.textContent = ymd + (past ? ' · 已结束' : '');
+    const e2 = document.getElementById('ebdFirst'); if (e2) e2.textContent = (first.start || '--:--') + ' 开考';
+    const e3 = document.getElementById('ebdClss'); if (e3) e3.textContent = clsSet.length ? ('考前 ' + clsSet.join(' / ') + ' 班') : '—';
+    const e4 = document.getElementById('ebdCount'); if (e4) e4.textContent = String(rows.length);
+
+    this._exRows = rows;
+    this._exSig = '';
+    this.paintExamCards(true);
+  },
+
+  /** 三张卡按当前时间落位并重绘 */
+  paintExamCards(anim){
+    const rows = this._exRows;
+    if (!rows || !rows.length) return;
+    const nowM = this.examNowMin();
+    const pick = this.examPicks(nowM);
+    if (!pick) return;
+    const st = i => this.examState(rows[i], nowM);
+    this._exSig = pick.join(',') + '|' + pick.map(st).join(',');
+
+    const slots = [[pick[0], 'ebdCardL'], [pick[1], 'ebdCardM'], [pick[2], 'ebdCardR']];
+    slots.forEach(([i, id]) => {
+      const box = document.getElementById(id);
+      const r = rows[i];
+      if (!box || !r) return;
+      const s0 = this.examState(r, nowM);
+      /* 标签按「位置」给，不按状态给：三张卡就是候场 / 备考 / 在考三个角色，
+         状态只决定颜色与倒计时。这样三个人同时进备考窗口也不会三张都写「备考中」。 */
+      const isR = (id === 'ebdCardR'), isM = (id === 'ebdCardM');
+      const lab = s0 === 'done' ? '已结束'
+                : isR ? (s0 === 'live' ? '考试中' : '待考')
+                : isM ? '备考'
+                : '候场';
+      const cls = s0 === 'done' ? ' done' : (isR && s0 === 'live') ? ' live' : isM ? ' gold' : '';
+      box.className = 'ebd-card' + (s0 === 'live' ? ' live' : '');
+      box.innerHTML =
+          '<div class="ebd-hero">'
+        +   '<div class="ebd-wm">' + String(r.no).padStart(2, '0') + '</div>'
+        +   '<div class="ebd-pos">第 <b>' + r.no + '</b> 位<span class="sep">/</span>共 <b>' + rows.length + '</b> 位</div>'
+        +   '<div class="ebd-name">' + Util.esc(r.name) + '</div>'
+        +   '<div class="ebd-tags"><span class="ebd-tag">' + Util.esc(r.cls) + '</span>'
+        +     '<span class="ebd-tag' + cls + '">' + lab + '</span></div>'
+        + '</div>'
+        + '<div class="ebd-sheet">'
+        +   '<div class="ebd-times">'
+        +     '<div class="ebd-t"><b>备考时间</b><i>' + Util.esc(r.prep || '--:--') + '</i></div>'
+        +     '<div class="ebd-t on"><b>开考时间</b><i>' + Util.esc(r.start || '--:--') + '</i></div>'
+        +     '<div class="ebd-t"><b>结束时间</b><i>' + Util.esc(r.end || '--:--') + '</i></div>'
+        +   '</div>'
+        +   '<div class="ebd-cd" id="ebdCd_' + id + '">' + Util.esc(this.examCdText(r, nowM)) + '</div>'
+        +   '<div class="ebd-subj">作品朗读 · 新闻播报 · 话题评述</div>'
+        + '</div>';
+      if (anim){ box.style.animation = 'none'; void box.offsetWidth; box.style.animation = ''; }
+    });
+
+    /* 底带：已完成几位 + 进度 */
+    const doneN = rows.filter(r => this.examState(r, nowM) === 'done').length;
+    const bar = document.getElementById('ebdBar');
+    if (bar) bar.style.width = Math.round((doneN / rows.length) * 100) + '%';
+    const nx = document.getElementById('ebdNext');
+    if (nx){
+      const live = pick[2];
+      nx.innerHTML = '已完成 <b>' + doneN + '</b> / ' + rows.length
+        + (rows[live] ? '<i style="margin-left:14px"> · ' + (this.examState(rows[live], nowM) === 'live' ? '在考' : '最后一位')
+            + ' ' + Util.esc(rows[live].name) + ' · ' + Util.esc(rows[live].start || '') + '</i>' : '');
+    }
+    this._exSig = this._exSig;
+  },
+
+  /** 一张卡下面那行倒计时文字 */
+  examCdText(r, nowM){
+    const p2 = n => String(n).padStart(2, '0');
+    const fmt = sec => { sec = Math.max(0, Math.round(sec)); return p2(Math.floor(sec / 60)) + ':' + p2(sec % 60); };
+    const st = this.examState(r, nowM);
+    if (st === 'live')  return '考试中 · 还有 ' + fmt((this._hm2min(r.end) - nowM) * 60);
+    if (st === 'prep')  return '距开考 ' + fmt((this._hm2min(r.start) - nowM) * 60);
+    if (st === 'done')  return '本场已结束';
+    const p = this._hm2min(r.prep);
+    return p >= 0 ? ('距进备考室 ' + fmt((p - nowM) * 60)) : ('距开考 ' + fmt((this._hm2min(r.start) - nowM) * 60));
+  },
+
+  /** 每秒：倒计时刷大字；到点换人（状态一变就整卡重绘） */
+  examTick(){
+    if (this.mode() !== 'exam' || !this._exRows) return;
+    const nowM = this.examNowMin();
+    const pick = this.examPicks(nowM);
+    if (!pick) return;
+    const sig = pick.join(',') + '|' + pick.map(i => this.examState(this._exRows[i], nowM)).join(',');
+    if (sig !== this._exSig){ this.paintExamCards(true); return; }
+    this._exSig = sig;
+    ['ebdCardL', 'ebdCardM', 'ebdCardR'].forEach((id, k) => {
+      const el = document.getElementById('ebdCd_' + id);
+      const r = this._exRows[pick[k]];
+      if (el && r) el.textContent = this.examCdText(r, nowM);
+    });
+  },
+
   paintNight(){
     const rule = document.getElementById('nbdRule');
     if (!rule) return;
@@ -23028,6 +23398,7 @@ const Board = {
     this.setAll('soon', mins > 0 ? `${mins} 分钟后上课` : (mins === 0 ? '正在上课' : '已经上课'));
 
     this.paintCode();   /* 数字码/二维码/倒计时条每秒走一格，到点也在这一步触发换码 */
+    this.examTick();    /* ==10.17== 模拟考试：倒计时每秒刷、每 9 秒翻到下一位 */
     this.paintFresh();
 
     /* ==5.58== 跨过时段边界（13:00）或跨日（24:00）立刻重取数 —— 不等下一趟 30 秒轮询。
@@ -23120,6 +23491,7 @@ const Board = {
     const sc = document.getElementById('bdSched');
     if (sc) this.fill(sc, this.schedHtml());
     this.paintNight();     /* ==10.03== 晚自习榜同一趟画掉，半分钟跟着数据走 */
+    this.paintExam();      /* ==10.17== 模拟考试环播同一趟跟上（换场次/改时间立刻反映） */
   },
 
   /* sign 底带名单行：未到 / 请假各列名，超过 6 人截断成「等 N 人」，空的一律「—」 */
