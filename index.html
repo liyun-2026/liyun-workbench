@@ -4012,7 +4012,9 @@ body.no-edit .nt-k, body.no-edit .nt-ck{cursor:default}
 .ebd-card.live .ebd-hero{background:linear-gradient(150deg,#1f2f9a 0%,#2b40bd 46%,#22319a 100%)}
 
 .ebd-hero{flex:0 0 auto;position:relative;overflow:hidden;color:#fff;
-  display:flex;flex-direction:column;justify-content:center;align-items:flex-start;
+  display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;
+  align-content:center;align-items:center;
+  column-gap:clamp(8px,.8vw,14px);row-gap:clamp(4px,.7vh,9px);
   margin:clamp(7px,1vh,12px) clamp(9px,1vw,16px) 0;
   border-radius:clamp(9px,.9vw,15px);
   padding:clamp(8px,1.2vh,15px) clamp(11px,1.1vw,20px) clamp(7px,1vh,13px);
@@ -4022,17 +4024,18 @@ body.no-edit .nt-k, body.no-edit .nt-ck{cursor:default}
 .ebd-wm{position:absolute;right:0;bottom:-12px;z-index:0;
   font-family:var(--serif);font-weight:700;line-height:.78;letter-spacing:-.06em;
   font-size:clamp(48px,4.2vw,78px);color:rgba(255,255,255,.13)}
-.ebd-pos{position:relative;z-index:1;display:inline-flex;align-items:center;gap:8px;
-  padding:4px 13px;border-radius:999px;background:rgba(255,255,255,.16);
+.ebd-pos{position:relative;z-index:1;grid-area:1/1;justify-self:start;display:inline-flex;
+  align-items:center;gap:8px;padding:4px 13px;border-radius:999px;background:rgba(255,255,255,.16);
   font-size:clamp(10px,.78vw,14px);letter-spacing:.12em}
 .ebd-pos .sep{opacity:.45;margin:0 -2px}
 .ebd-pos b{font-weight:700}
-.ebd-name{position:relative;z-index:1;font-family:var(--serif);font-weight:700;
-  font-size:clamp(24px,2.6vw,46px);line-height:1;letter-spacing:.04em;
-  margin:clamp(5px,.8vh,11px) 0 clamp(5px,.7vh,10px);text-shadow:0 4px 22px rgba(8,20,80,.3)}
-.ebd-tags{position:relative;z-index:1;display:flex;flex-wrap:wrap;gap:clamp(5px,.6vw,10px)}
-.ebd-tag{padding:4px 13px;border-radius:999px;background:rgba(255,255,255,.18);
-  font-size:clamp(10px,.84vw,15px);letter-spacing:.04em}
+.ebd-name{position:relative;z-index:1;grid-area:2/1/3/3;font-family:var(--serif);font-weight:700;
+  font-size:clamp(30px,3.6vw,62px);line-height:1;letter-spacing:.04em;
+  margin:0;text-shadow:0 4px 22px rgba(8,20,80,.3)}
+.ebd-tags{position:relative;z-index:1;grid-area:1/2/2/3;justify-self:end;display:flex;
+  flex-wrap:nowrap;gap:clamp(5px,.55vw,9px)}
+.ebd-tag{padding:4px 14px;border-radius:999px;background:rgba(255,255,255,.18);
+  font-size:clamp(11px,.95vw,17px);letter-spacing:.04em;white-space:nowrap}
 .ebd-tag.gold{background:var(--gold);color:#3a2a06;font-weight:700}
 .ebd-tag.live{background:#42b47b;color:#0b2a1b;font-weight:700;box-shadow:0 6px 18px rgba(66,180,123,.3)}
 .ebd-tag.done{background:rgba(255,255,255,.1);color:rgba(255,255,255,.62)}
@@ -4069,7 +4072,8 @@ body.no-edit .nt-k, body.no-edit .nt-ck{cursor:default}
 @media (max-width:1240px){
   .bdv-exam .bd-clock2{font-size:clamp(30px,3.2vw,48px)}
   .bdv-exam .bd-cdv{font-size:clamp(23px,2.5vw,32px)}
-  .ebd-name{font-size:clamp(21px,4.6vw,34px)}
+  .ebd-name{font-size:clamp(20px,3.4vw,34px)}
+  .ebd-tag{font-size:clamp(10px,.9vw,13px);padding:3px 10px}
   .ebd-t i{font-size:clamp(24px,3.3vw,44px)}
 }
 
@@ -23051,6 +23055,49 @@ const Board = {
      数据只认 exam_draws 的 order + times，一个假名字都不写。 */
   _exRows: null, _exSig: '',
 
+  /** 中文数字：1→一 … 10→十，11→十一，20→二十；超过 99 回阿拉伯数字 */
+  cnNum(n){
+    n = parseInt(n, 10) || 0;
+    if (n <= 0) return '';
+    const d = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+    if (n === 10) return '十';
+    if (n < 10) return d[n];
+    if (n < 20) return '十' + d[n - 10];
+    const t = Math.floor(n / 10), r = n % 10;
+    return t < 10 ? (d[t] + '十' + (r ? d[r] : '')) : String(n);
+  },
+
+  /** 这一场是第几次模拟考试（0＝判不出来，标题就退回抽签记录原名） */
+  examRound(d){
+    const cn = { 一:1, 二:2, 三:3, 四:4, 五:5, 六:6, 七:7, 八:8, 九:9, 十:10 };
+    const pick = txt => {
+      const s = String(txt || '');
+      let m = /第\s*([一二三四五六七八九十]|\d{1,2})\s*[次场回轮]/.exec(s);
+      if (!m) m = /([一二三四五六七八九]|\d{1,2})\s*模/.exec(s);
+      if (!m) return 0;
+      return cn[m[1]] || (parseInt(m[1], 10) || 0);
+    };
+    const date = String((d && d.date) || '');
+    /* 1）考试安排最可信：同一天建的场次（一场模考两个班各一条），名字里写着「第N次」 */
+    if (date){
+      const names = Store.list('exam_sheets')
+        .filter(s => s && !s._d && String(s.date) === date)
+        .map(s => s.name);
+      for (const n of names){ const v = pick(n); if (v) return v; }
+    }
+    /* 2）抽签记录自己的名字 */
+    const own = pick(d && d.name);
+    if (own) return own;
+    /* 3）都没有就按「导入过的抽签场次」排日期，数它排第几 */
+    const dates = [];
+    Store.list('exam_draws').forEach(x => {
+      if (x && !x._d && x.date && dates.indexOf(String(x.date)) < 0) dates.push(String(x.date));
+    });
+    dates.sort();
+    const i = dates.indexOf(date);
+    return i >= 0 ? i + 1 : 0;
+  },
+
   /** 今天及以后最近的一场抽签；都考完了就退回「最近考过的那一场」并标记 past */
   examDraw(){
     const today = this.serverDate();
@@ -23148,8 +23195,11 @@ const Board = {
     const clsSet = [];
     rows.forEach(r => { const c = r.cls.replace(/\s/g, '').replace(/班$/, ''); if (c && c !== '—' && clsSet.indexOf(c) < 0) clsSet.push(c); });
     const nm = String(d.name || '模拟考试');
-    const mm = /(二模|第二次)/.test(nm) ? '第二次模拟考试'
-             : (/(一模|第一次)/.test(nm) ? '第一次模拟考试' : nm);
+    /* 第几次模拟考试不写死：先问考试安排（同一天的场次名里有没有「第N次」），
+       再看抽签记录自己的名字，都没有就按「导入过的抽签场次」日期排队数出来。
+       ==10.17e== 主理人 2026-12-05：「第几次要根据考试安排和我导入的学生抽签情况改」。 */
+    const rn = this.examRound(d);
+    const mm = rn ? ('第' + this.cnNum(rn) + '次模拟考试') : nm;
 
     if (kick) kick.textContent = '河南省 2027 普通高等学校招生 · 播音与主持类专业省统考';
     if (ttl) ttl.innerHTML = '博艺教育 2027 届考前集训<em>' + Util.esc(mm) + '</em>';
