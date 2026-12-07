@@ -3841,6 +3841,48 @@ body.no-edit .nt-k, body.no-edit .nt-ck{cursor:default}
   .sq-hw span{font-size:9px}
   .sqlg{gap:10px;font-size:10.5px}
 }
+/* ══════════ ==VoxOS 10.22== 学员档案 · 个人加扣分（pq-）══════════
+   主理人 2026-12-07 定口径：「只记个人、不动班分」。
+   班分走 quant_log（Quant.score，按班、100 起、周一归零），
+   个人走 stu_quant（按人、不归零、历史累计一直带着）—— 两条账分存，
+   班分那边一个字段都不用过滤，这是最不容易出错的写法。
+   正分红 #c25650 / 负分绿 #2e7d4f，与量化页 delta 同色，不另立一套。 */
+.pq-top{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-top:2px}
+.pq-sum{font-size:30px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
+.pq-sum.up{color:#c25650}
+.pq-sum.down{color:#2e7d4f}
+.pq-sum.zero{color:var(--text-dim)}
+.pq-presets{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 10px}
+.pq-chip{border:1px solid var(--line);background:var(--card);border-radius:999px;
+  padding:6px 13px;font-size:13px;line-height:1.3;cursor:pointer;color:var(--text);
+  transition:background var(--dur) var(--ease),border-color var(--dur) var(--ease)}
+.pq-chip:hover{background:var(--sidebar-active);border-color:#d9d3c6}
+.pq-chip b{font-weight:600;margin-left:4px}
+.pq-chip.up b{color:#c25650}
+.pq-chip.down b{color:#2e7d4f}
+.pq-add{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.pq-add .pq-l{flex:1 1 170px;min-width:0}
+.pq-add .pq-d{flex:0 0 88px;width:88px;text-align:center}
+.pq-list{margin-top:14px;display:flex;flex-direction:column;gap:6px}
+.pq-row{display:flex;align-items:center;gap:10px;padding:8px 10px 8px 12px;border-radius:10px;
+  background:var(--tint);border:1px solid var(--line)}
+.pq-who{flex:1;min-width:0;font-size:14px;color:var(--text);overflow:hidden;
+  text-overflow:ellipsis;white-space:nowrap}
+.pq-who em{font-style:normal;color:var(--text-dim);font-size:12px;margin-left:6px}
+.pq-delta{flex:none;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.pq-delta.up{color:#c25650}
+.pq-delta.down{color:#2e7d4f}
+.pq-x{flex:none;border:0;background:transparent;color:#b5ada0;font-size:14px;cursor:pointer;
+  padding:2px 5px;border-radius:6px;line-height:1.2}
+.pq-x:hover{background:#efece6;color:#c25650}
+/* 摘要卡通栏（主理人 2026-12-07 选的「乙」）：宽屏下 .pane-main 是两列网格，
+   摘要卡单独占一行，指标一排看完；下面才两两并排。窄屏本来就是单列，这条不生效。 */
+#pfBody > .card.pf-sum{grid-column:1 / -1}
+@media (max-width:560px){
+  .pq-sum{font-size:26px}
+  .pq-chip{font-size:12.5px;padding:5px 11px}
+  .pq-row{padding:7px 8px 7px 10px}
+}
 /* ==5.64== 已失效密钥的「删除」：和「作废」区分开 —— 作废是把还能用的弄坏，
    删除是把已经坏了的从列表里清掉。红框、只在失效行出现。 */
 .chip.chip-x{border-color:rgba(192,57,43,.40);color:#b23a2e;background:transparent}
@@ -16039,6 +16081,135 @@ const NewsPage = {
 };
 
 
+/* ==== 功能：个人加扣分 START ====
+   主理人 2026-12-07：「怎么给学生加个人分」→ 入口定在「学员档案」，一屏一个人一张卡。
+   口径（他当时选的）：**只记个人、不动班分**。
+
+   为什么另开一个 stu_quant 键，而不往 quant_log 里塞 studentId：
+     · 班分 = quant_log，Quant.score() = 100 + 那一周全部流水的 delta。
+       quant_log 里多一条带 studentId 的记录，班分立刻多算一份 ——
+       而 quant_log 至少被 6 处读（量化页、看板两处、服务端按天重算考勤……），
+       靠「每处都记得过滤 studentId」来保证正确，迟早漏一处，且漏了很难发现。
+     · 两条账分开存，班分那条路径一个字节都不用改，个人分也不会被「周一归零」清掉。
+   合并仍然走 Store 那一套：有 id、有 _u，Sync.push 自动带上（stu_quant 不是 _ 开头）。
+
+   权限：Auth.canEdit()（教务 / 教务兼授课）才能加减与撤销；授课老师只读。
+   服务端：教务 push 全量入库；授课老师读不到（TEACHER_READ 没列它，属于有意为之），
+   学生端要看得先在 sync.js 的 STUDENT_READ 里加 stu_quant:'self'，见 VoxOS 10.23 备忘。 */
+const StuQ = {
+  KEY: 'stu_quant',
+  /* 常见名目：只是快捷按钮，名目和分值都能自己填，不写死
+     ⚠️ 变量名别叫 PRESETS —— 看板守门员拿它当「旧六面板拖拽体系」的死代码标记，
+        撞上会误报（board_check 第 68 项）。 */
+  QUICK: [
+    { label: '表现进步', delta: 2 },
+    { label: '课堂积极', delta: 2 },
+    { label: '背诵过关', delta: 1 },
+    { label: '作业未交', delta: -2 },
+    { label: '课堂违纪', delta: -2 },
+    { label: '迟到', delta: -1 },
+  ],
+
+  /** 全部流水：日期新的在上，同一天按写入时间倒序 */
+  all(){
+    return Store.list(this.KEY, (a, b) => {
+      const da = String(a.date || ''), db = String(b.date || '');
+      if (da !== db) return da < db ? 1 : -1;
+      return (b._u || 0) - (a._u || 0);
+    });
+  },
+  of(sid){ return this.all().filter(x => x && x.studentId === sid); },
+  sum(sid){ return this.of(sid).reduce((n, x) => n + (Number(x.delta) || 0), 0); },
+
+  add(sid, label, delta){
+    if (!Auth.canEdit()) return UI.toast('授课老师为只读视角，加扣分由教务老师操作');
+    const name = String(label || '').trim();
+    const d = Number(delta);
+    if (!name) return UI.toast('填一下名目');
+    if (!d || isNaN(d)) return UI.toast('填一下分值（扣分填负数）');
+    const s = Store.list('students').find(x => x.id === sid);
+    const me = Auth.me();
+    Store.upsert(this.KEY, {
+      studentId: sid,
+      classId: s ? s.classId : '',
+      date: Util.today(),
+      label: name,
+      delta: d,
+      byId: me ? me.id : '',
+      byName: Auth.name() || '',
+    });
+    UI.toast(`已记：${name} ${d > 0 ? '+' : ''}${d} 分 · 只记本人，不动班分`);
+    if (typeof Sync !== 'undefined' && Sync.on && Sync.on()) Sync.push();
+    Student.renderDetail();
+  },
+
+  quick(sid, i){
+    const p = this.QUICK[i];
+    if (!p) return;
+    this.add(sid, p.label, p.delta);
+  },
+
+  addCustom(sid){
+    const l = document.getElementById('pqLabel');
+    const d = document.getElementById('pqDelta');
+    this.add(sid, l ? l.value : '', d ? d.value : '');
+  },
+
+  del(id){
+    if (!Auth.canEdit()) return UI.toast('授课老师为只读视角，加扣分由教务老师操作');
+    Store.softDelete(this.KEY, id);
+    UI.toast('已撤销这一笔');
+    if (typeof Sync !== 'undefined' && Sync.on && Sync.on()) Sync.push();
+    Student.renderDetail();
+  },
+
+  /** 卡片：合计 + 快捷名目 + 自定义一笔 + 流水（可撤销）
+      opts.student = 学生自己看（只读，措辞换成「老师给你记的」） */
+  card(sid, opts){
+    const asStu = !!(opts && opts.student);
+    const canEdit = !asStu && Auth.canEdit();
+    const rows = this.of(sid);
+    const sum = rows.reduce((n, x) => n + (Number(x.delta) || 0), 0);
+    const cls = sum > 0 ? 'up' : (sum < 0 ? 'down' : 'zero');
+    const presets = canEdit ? `
+      <div class="pq-presets">
+        ${this.QUICK.map((p, i) => `<button class="pq-chip ${p.delta > 0 ? 'up' : 'down'}"
+          onclick="StuQ.quick('${sid}',${i})">${Util.esc(p.label)}<b>${p.delta > 0 ? '+' : ''}${p.delta}</b></button>`).join('')}
+      </div>
+      <div class="pq-add">
+        <input class="pq-l" type="text" id="pqLabel" placeholder="名目"> 
+        <input class="pq-d" type="number" id="pqDelta" placeholder="±分" step="1">
+        <button class="btn" onclick="StuQ.addCustom('${sid}')">记一笔</button>
+      </div>` : '';
+    const list = rows.length ? `<div class="pq-list">${rows.map(r => {
+      const d = Number(r.delta) || 0;
+      /* 学生端落款走 Util.dispName：老师真名换成机构名（与评语/记录同一套口径） */
+      const by = asStu ? Util.dispName(r.byId, r.byName) : (r.byName || '');
+      return `<div class="pq-row">
+        <span class="pq-who">${Util.esc(r.label)}<em>${Util.esc(String(r.date || ''))}${by ? ' · ' + Util.esc(by) : ''}</em></span>
+        <span class="pq-delta ${d > 0 ? 'up' : 'down'}">${d > 0 ? '+' : ''}${d}</span>
+        ${canEdit ? `<button class="pq-x" onclick="StuQ.del('${r.id}')" title="撤销这一笔">✕</button>` : ''}
+      </div>`;
+    }).join('')}</div>`
+      : `<div class="empty" style="margin-top:12px">${canEdit ? '还没有个人加扣分，上面点一个名目就记上' : '还没有个人加扣分'}</div>`;
+    return `<div class="card">
+      <h2><svg class="ic ic-inline" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ic-trend"></use></svg> 个人加扣分
+        <span class="hint" style="display:inline;margin:0 0 0 6px">${asStu ? '老师记的' : '只记本人，不动班分'}</span></h2>
+      <div class="pq-top">
+        <span class="pq-sum ${cls}">${sum > 0 ? '+' : ''}${sum}</span>
+        <span class="hint" style="margin:0">分 · 共 ${rows.length} 笔${rows.length ? '' : ' · 还没记过'}</span>
+      </div>
+      <p class="hint" style="margin:4px 0 0">${asStu
+        ? '这是老师给你记的个人加减分，不并进班级量化；班级加减分在「本班量化」里看。'
+        : '这份分只算这个人的，不会并进班级量化；班级加减分仍在「量化」页按班记。'}</p>
+      ${presets}
+      ${list}
+    </div>`;
+  }
+};
+/* ==== 功能：个人加扣分 END ==== */
+
+
 /* ==== 功能：学员档案 START ====
    一个人一屏看完：考勤、作业、过关、模考、体重、老师评语时间线。
    教务能改（体重、评语都在这儿记），授课老师只读 —— 服务端本来也没给他写权限。 */
@@ -16225,12 +16396,16 @@ const Student = {
       if (me) quant = me.score;
     } catch(e){ quant = null; }
 
+    /* 个人加扣分合计：与上面「量化分」（考勤/作业/过关自动折算）是两条账，
+       这条只装老师手动记的加减分，不并进班分。见 StuQ 顶部注释。 */
+    const pqSum = StuQ.sum(sid);
+
     /* ── 评语 / 今日情况时间线 ── */
     const recs = Store.list('records', (a,b) => (a.date || '') < (b.date || '') ? 1 : -1)
                        .filter(r => r.studentId === sid);
 
     box.innerHTML = `
-      <div class="card">
+      <div class="card pf-sum">
         <h2><svg class="ic ic-inline" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ic-card"></use></svg> ${Util.esc(s.name)} <span class="hint" style="display:inline;margin:0">${Util.esc(Util.clsName(s.classId))}</span></h2>
         <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:10px;margin-top:6px">
           ${this.metric('出勤率', pct === null ? '—' : pct + '%')}
@@ -16240,8 +16415,11 @@ const Student = {
           ${hwPending ? this.metric('待检查', hwPending) : ''}
           ${this.metric('晚自习过关', nightOk + (nightNo ? '/' + (nightOk + nightNo) : ''))}
           ${this.metric('量化分', quant === null ? '—' : quant)}
+          ${this.metric('个人加减', (pqSum > 0 ? '+' : '') + pqSum)}
         </div>
       </div>
+
+      ${StuQ.card(sid)}
 
       <div class="card">
         <h2><svg class="ic ic-inline" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ic-clipboard"></use></svg> 考勤明细
@@ -20841,8 +21019,11 @@ const StuProfile = {
           ${this.metric('作业未交', hwMiss + ' 次')}
           ${hwPending ? this.metric('待检查', hwPending + ' 次') : ''}
           ${this.metric('晚自习过关', nightOk + (nightNo ? '/' + (nightOk + nightNo) : ''))}
+          ${this.metric('个人加减', (StuQ.sum(sid) > 0 ? '+' : '') + StuQ.sum(sid))}
         </div>
       </div>
+
+      ${StuQ.card(sid, { student: true })}
 
       <div class="card">
         <h2><svg class="ic ic-inline" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ic-clipboard"></use></svg> 考勤明细
