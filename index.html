@@ -10929,7 +10929,12 @@ const Schedule = {
     const wrap = document.getElementById('gridWrap');
     if (!wrap) return;
     const cols = this.dateCols(), ps = this.periods();
-    const items = Store.list('schedule').filter(x => (x.kind || 'big') === 'big');
+    /* ==10.20== 行只认「当前这段日期」用到的节次。
+       以前拿全班全部记录算 used：上周排过晚课 17:40-19:10、本周没排，
+       这行就空着壳在那儿（主理人 2026-12-07 看到第 3 周多出一行空白）。 */
+    const allItems = Store.list('schedule').filter(x => (x.kind || 'big') === 'big');
+    const lo = cols.length ? cols[0].date : '', hi = cols.length ? cols[cols.length - 1].date : '';
+    const items = (lo && hi) ? allItems.filter(x => !x.date || (x.date >= lo && x.date <= hi)) : allItems;
     const names = this.gridBlocks(items);
     /* ==9.16== 失联课统计要排掉「整格事」（考试/休息/模拟/班会…）。
        它们本来就不该有 periodId，渲染时走 allday 色块分支，显示完全正常；
@@ -11740,7 +11745,12 @@ const Schedule = {
   exportPNG(forTeacher){
     if (!window.OffscreenCanvas && !document.createElement('canvas').getContext) return UI.toast('当前环境不支持生成图片');
     const cols = this.dateCols(), ps = this.periods();
-    const items = Store.list('schedule').filter(x => (x.kind || 'big') === 'big');
+    /* ==10.20== 行只认「当前这段日期」用到的节次。
+       以前拿全班全部记录算 used：上周排过晚课 17:40-19:10、本周没排，
+       这行就空着壳在那儿（主理人 2026-12-07 看到第 3 周多出一行空白）。 */
+    const allItems = Store.list('schedule').filter(x => (x.kind || 'big') === 'big');
+    const lo = cols.length ? cols[0].date : '', hi = cols.length ? cols[cols.length - 1].date : '';
+    const items = (lo && hi) ? allItems.filter(x => !x.date || (x.date >= lo && x.date <= hi)) : allItems;
     const names = this.gridBlocks(items);
     const blocks = names.map(cn => ({ cls: cn, its: items.filter(x => String(x.cls || '').trim() === cn) }));
     const loose = items.filter(x => !String(x.cls || '').trim());
@@ -11917,7 +11927,12 @@ const Schedule = {
 /* ── 导出：Word 文档（.doc，Word 可直接打开）── v76 版式 = 方正格子：行=该班用到的节次、时间格、全天色块 ── */
   exportWord(){
     const cols = this.dateCols(), ps = this.periods();
-    const items = Store.list('schedule').filter(x => (x.kind || 'big') === 'big');
+    /* ==10.20== 行只认「当前这段日期」用到的节次。
+       以前拿全班全部记录算 used：上周排过晚课 17:40-19:10、本周没排，
+       这行就空着壳在那儿（主理人 2026-12-07 看到第 3 周多出一行空白）。 */
+    const allItems = Store.list('schedule').filter(x => (x.kind || 'big') === 'big');
+    const lo = cols.length ? cols[0].date : '', hi = cols.length ? cols[cols.length - 1].date : '';
+    const items = (lo && hi) ? allItems.filter(x => !x.date || (x.date >= lo && x.date <= hi)) : allItems;
     const names = this.gridBlocks(items);
     const blocks = names.map(cn => ({ cls: cn, its: items.filter(x => String(x.cls || '').trim() === cn) }));
     const loose = items.filter(x => !String(x.cls || '').trim());
