@@ -958,27 +958,83 @@ async function codeCheck(sec, code, ts, extraOk = 1) {
   return 'bad';
 }
 
-/** 打卡产生的考勤要不要写进量化：与前端 Quant.syncAtt 同一口径（按当天最重的一次），幂等 */
+/** 打卡产生的考勤要不要写进量化：与前端 Quant.syncAtt **一字不差**（按当天最重的一次 + 迟到按分钟），幂等
+ *
+ *  ==10.25== 2026-12-08 主理人报「05 班班分不对，12/07 迟到扣了两遍」：
+ *   · 旧版这里固定 `delta = rules['att:迟到'].delta`（-2），把细则「2 分/分钟、满 10 分钟一律 20 分」丢了；
+ *     而前端写的是「考勤·迟到 N 分钟」+ 按分钟的分值 → **两边名目和分值都不同**，
+ *     合并后谁也没盖掉谁，同一天同一人躺着两条 → 班分多扣。
+ *   · 旧版用 `filter` 物理抹掉旧记录 —— 抹了等于没抹：客户端本地还留着那份，
+ *     下次 push 又原样推回来。现在改成**打墓碑**（`_d` + `_u`），才能真正传播出去。
+ */
 function syncAttQuant(data, clsId, date) {
   if (!clsId || !date) return;
   const RANK = { '正常': 0, '病假': 1, '迟到': 2, '早退': 2, '事假': 3 };
+  /* 与前端 Att.latePoints 同口径 */
+  const LATE_PER_MIN = 2, LATE_CAP_MIN = 10, LATE_FLAT = 20;
+  const latePts = m => { const v = Math.max(1, Math.round(+m || 0)); return v <= LATE_CAP_MIN ? -(LATE_PER_MIN * v) : -LATE_FLAT; };
+  const now = Date.now();
   const list = Array.isArray(data.quant_log) ? data.quant_log : [];
-  data.quant_log = list.filter(x => !(x && !x._d && x._src === 'att' && x.clsId === clsId && x.date === date));
   const rules = Array.isArray(data.quant_rules) ? data.quant_rules : [];
+
+  /* ① 每人取最重的那一次；迟到还要取「最重那次」里分钟最多的 */
   const worst = {};
   (Array.isArray(data['att:' + date]) ? data['att:' + date] : []).forEach(r => {
     if (!r || !r.studentId) return;
-    const prev = worst[r.studentId];
-    worst[r.studentId] = prev === undefined ? r.status : ((RANK[r.status] || 0) > (RANK[prev] || 0) ? r.status : prev);
+    const cur = worst[r.studentId];
+    if (!cur) { worst[r.studentId] = { status: r.status, lateMin: r.lateMin || 0 }; return; }
+    const nr = RANK[r.status] || 0, cr = RANK[cur.status] || 0;
+    if (nr > cr || (nr === cr && (r.lateMin || 0) > (cur.lateMin || 0)))
+      worst[r.studentId] = { status: r.status, lateMin: r.lateMin || 0 };
   });
-  const stu = (Array.isArray(data.students) ? data.students : []).filter(x => x && x.classId === clsId);
-  stu.forEach(s => {
-    const st = worst[s.id];
-    if (!st || st === '正常') return;
-    const r = rules.find(x => x.key === 'att:' + st);
+
+  /* ② 算出这一天这个班「应该有哪些记录」—— 名目与分值和前端完全对齐 */
+  const want = {};
+  (Array.isArray(data.students) ? data.students : []).forEach(s => {
+    if (!s || s.classId !== clsId) return;
+    const w = worst[s.id];
+    if (!w || !w.status || w.status === '正常') return;
+    if (w.status === '迟到'){
+      const min = Math.max(1, Math.round(+(w.lateMin || 1)));
+      const pts = latePts(min);
+      if (!pts) return;
+      want[s.id] = { label: '考勤·迟到 ' + min + ' 分钟', delta: pts, lateMin: min };
+      return;
+    }
+    const r = rules.find(x => x.key === 'att:' + w.status);
     if (!r || !r.delta) return;
-    data.quant_log.push({ id: 'q' + clsId + date + s.id, clsId, date, label: r.label || st, delta: r.delta, _src: 'att', _u: Date.now() });
+    want[s.id] = { label: r.label || w.status, delta: r.delta, lateMin: 0 };
   });
+
+  /* ③ 该留的留、该改的改、该删的打墓碑（绝不物理抹） */
+  const head = 'q' + clsId + date;
+  list.forEach(x => {
+    if (!x || x._d || x._src !== 'att' || x.clsId !== clsId || x.date !== date) return;
+    const id = String(x.id || '');
+    const sid = id.indexOf(head) === 0 ? id.slice(head.length) : String(x.studentId || '');
+    const w = sid ? want[sid] : null;
+    if (w && id === head + sid){
+      if (x.label !== w.label || Number(x.delta) !== Number(w.delta) || x.studentId !== sid || Number(x.lateMin || 0) !== Number(w.lateMin || 0)){
+        x.label = w.label; x.delta = w.delta; x.studentId = sid; x.lateMin = w.lateMin; x._u = now;
+      }
+      return;
+    }
+    x._d = true; x._u = now;                       // 旧随机 id 残留 / 状态改回正常 / 不该记的
+  });
+  /* ④ 补上还没有的（含把墓碑复活） */
+  Object.keys(want).forEach(sid => {
+    const w = want[sid], id = head + sid;
+    const old = list.find(x => x && x.id === id);
+    if (old){
+      if (old._d){ old._d = false; old._u = now; }
+      old.clsId = clsId; old.date = date; old.studentId = sid;
+      old.label = w.label; old.delta = w.delta; old.lateMin = w.lateMin; old._src = 'att';
+      if (!old._u) old._u = now;
+      return;
+    }
+    list.push({ id, clsId, date, studentId: sid, label: w.label, delta: w.delta, lateMin: w.lateMin, _src: 'att', _u: now });
+  });
+  data.quant_log = list;
 }
 
 /* ==5.28== 待核结算规矩（主理人 2026-11-11 拍板，写进系统）：
@@ -1241,7 +1297,7 @@ async function doSignInner(s, me, body) {
       wrote = 'leave';
     } else {
       data[akey] = aarr.filter(x => !(x && x.studentId === sid && (x.pid || 'am') === pid))
-                       .concat([{ id: old ? old.id : 'a' + sid + date + pid, studentId: sid, status, pid, _u: now }]);
+                       .concat([{ id: old ? old.id : 'a' + sid + date + pid, studentId: sid, status, pid, lateMin, _u: now }]);
       if (clsId) syncAttQuant(data, clsId, date);
       wrote = 'att';
       wroteCls = clsId; wrotePid = pid;
@@ -1273,7 +1329,7 @@ async function doSignInner(s, me, body) {
       if (!(old2 && (old2.status === '病假' || old2.status === '事假'))) {
         data[akey2] = aarr2.filter(x => !(x && x.studentId === sid && (x.pid || 'am') === pid2))
                          .concat([{ id: old2 ? old2.id : 'a' + sid + keyTarget + pid2,
-                                    studentId: sid, status, pid: pid2, _u: now }]);
+                                    studentId: sid, status, pid: pid2, lateMin, _u: now }]);
         syncAttQuant(data, clsId2, keyTarget);
       }
     }
@@ -1302,7 +1358,7 @@ async function doSignInner(s, me, body) {
       const old2 = aarr2.find(x => x && x.studentId === sid && (x.pid || 'am') === wrotePid);
       if (!(old2 && (old2.status === '病假' || old2.status === '事假'))) {
         back[akey2] = aarr2.filter(x => !(x && x.studentId === sid && (x.pid || 'am') === wrotePid))
-                         .concat([{ id: old2 ? old2.id : 'a' + sid + date + wrotePid, studentId: sid, status, pid: wrotePid, _u: now }]);
+                         .concat([{ id: old2 ? old2.id : 'a' + sid + date + wrotePid, studentId: sid, status, pid: wrotePid, lateMin, _u: now }]);
         syncAttQuant(back, wroteCls, date);
       }
     }
