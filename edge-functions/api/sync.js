@@ -320,6 +320,16 @@ function mergeList(a, b) {
   return Array.from(m.values());
 }
 
+/* ==10.24== 墓碑回收：软删记录（_d）留 30 天就够 —— 各端这么多天里至少同步过一次。
+   超过 30 天的墓碑只占体积、没有任何合并价值（前端 Store.list 也按同一个 30 天在清）。
+   2026-12-08 实测：quant_log 里躺着 904 条墓碑、约 40KB，正是把整包顶到 716,800 上限的主力之一。 */
+const TOMB_TTL = 30 * 864e5;
+function dropOldTombs(arr) {
+  if (!Array.isArray(arr)) return arr;
+  const cut = Date.now() - TOMB_TTL;
+  return arr.filter(it => !(it && it._d && (it._u || 0) < cut));
+}
+
 /* 配置类单值：客户端传了就以客户端为准。
    打卡设置是教务在「打卡管理」里改的，改完必须立刻生效；
    走「服务端没有才写入」的老规矩的话，第一次存进去之后就再也改不动了。
@@ -336,6 +346,9 @@ function mergeAll(server, client) {
     if (Array.isArray(cv)) out[k] = mergeList(Array.isArray(sv) ? sv : [], cv);
     else if (sv === undefined || sv === null) out[k] = cv;
   }
+  /* ==10.24== 整包扫一遍，把过期墓碑回收掉（这一步不改变任何「活记录」，
+     只让 org/data 别再被历史删除记录越撑越大）。 */
+  for (const k of Object.keys(out)) if (Array.isArray(out[k])) out[k] = dropOldTombs(out[k]);
   return out;
 }
 
