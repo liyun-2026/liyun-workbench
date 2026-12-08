@@ -24,7 +24,9 @@ import { getStore } from '@edgeone/pages-blob';
 
 const MAX_FAIL = 5;
 const LOCK_MS = 5 * 60 * 1000;
-const MAX_BYTES = 700 * 1024;          // 受限于边缘函数请求体 1MB
+const MAX_BYTES = 900 * 1024;          // ==10.24== 700KB → 900KB：整包已经 715KB，700KB 只剩 867B 余量，
+                                       // 布置一条作业就 413、改动永远推不上去（2026-12-08 主理人报的「作业同步不到班助」）。
+                                       // 客户端已改成只推脏键 + 300KB 分批，这里再把兜底放宽一档；边缘函数请求体上限 1MB。
 const SESSION_MS = 60 * 24 * 3600 * 1000;   // 登录状态保留 60 天
 /* ==9.15== 增量同步版本戳。
    病根：v174 之前每次 pull 都把 500KB 的 org/data 整包读出来再整包返给浏览器，
@@ -2171,7 +2173,7 @@ export async function onRequestPost(context) {
     if (action === 'push') {
       const raw = JSON.stringify(body.shared || {});
       if (raw.length > MAX_BYTES) {
-        return json({ error: '数据太大了（超过 700KB）。图片类内容不要参与同步' }, 413);
+        return json({ error: '数据太大了（超过 900KB）。图片类内容不要参与同步' }, 413);
       }
       const serverShared = (await s.get('org/data', { type: 'json' })) || {};
       const mine = sanitizePush(body.shared, me, serverShared);

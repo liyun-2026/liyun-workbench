@@ -6791,13 +6791,14 @@ const Store = (() => {
            早先对所有键都上戳，导致本地写过的通知 / sysProtected 学员
            45 秒内不接受服务端合并，表现为「还没有通知」「系统保护分组消失」。 */
         if (this.HOLD_KEYS.includes(key)) this._wroteAt[key] = Date.now();
+        this.markDirty(key);          // ==10.24== 记进脏键表，push 只发这些
         this._touch();
       }
       return ok;
     },
     remove(key){
       driver.remove(NS + key);
-      if (key.charAt(0) !== '_') this._touch();
+      if (key.charAt(0) !== '_'){ this.markDirty(key); this._touch(); }
     },
 
     /* ── 数组型：一条一条存，可合并 ── */
@@ -6885,6 +6886,15 @@ const Store = (() => {
       return 'm' + (h >>> 0).toString(36);
     },
 
+    /* ==10.24== 升到脏键推送后的第一次：把现有全部键标脏一次。
+       以前卡在本机、推不上去的改动（就是「布置了作业班助看不到」那批）
+       会在这次全量补推里一起上云。只跑一次。 */
+    deltaMigrate(){
+      if (this.get('_deltaMigrated')) return;
+      this.markAllDirty();
+      this.set('_deltaMigrated', 1);
+    },
+
     migrate(){
       if (this.get('_migrated')) return 0;
       let n = 0;
@@ -6911,6 +6921,32 @@ const Store = (() => {
       driver.set(NS + '_lastWrite', now());
       if (typeof Sync !== 'undefined' && Sync.on && Sync.on()) Sync.schedule();
     },
+    /* ==VoxOS 10.24== 脏键表：只把「本机改过」的键推上去。
+       2026-12-08 主理人报「晚上布置作业同步不到班助」→ 量出来的真因：
+       整包已经 715,933 B，服务端上限 716,800 B，**只剩 867 字节**；
+       布置一条作业（几百字节）当场撞 413「数据太大了」，push 无限退避重试，
+       改动就困在本地，班助那边永远拉不到。以前每次 push 都发整包（700KB+），
+       既是体积悬崖，也是流量大头。改成脏键推送后，布置作业只发 homework 一个键（几百字节）。
+       ⚠️ 只有 S.set / S.remove 会标脏；mergeRemote 走 driver.set（远端来的不算本机改动）。 */
+    DIRTY: '_dirtyKeys',
+    _dirty: null,
+    _loadDirty(){
+      if (!this._dirty){
+        const raw = driver.get(NS + this.DIRTY);
+        this._dirty = new Set(Array.isArray(raw) ? raw : []);
+      }
+      return this._dirty;
+    },
+    _saveDirty(){ driver.set(NS + this.DIRTY, [...this._loadDirty()]); },
+    markDirty(k){
+      if (!k || k.charAt(0) === '_') return;
+      const s = this._loadDirty();
+      if (s.has(k)) return;
+      s.add(k); this._saveDirty();
+    },
+    dirtyKeys(){ return [...this._loadDirty()]; },
+    clearDirty(){ const s = this._loadDirty(); if (s.size){ s.clear(); this._saveDirty(); } },
+    markAllDirty(){ Object.keys(this.dump()).forEach(k => this.markDirty(k)); },
     mergeList,
     /* ==5.30== 「远端赢」的单值键：教务权威配置，改了以后所有端必须跟上。
        默认语义是单值本地优先（防远端旧值覆盖刚改的设置），但这两样不一样：
@@ -8198,6 +8234,7 @@ const App = {
 
   async init(){
     Store.migrate();          // 旧版数据补齐 id，无感升级
+    Store.deltaMigrate();     // ==10.24== 脏键推送上线后首次全量补推一次（把卡在本地的改动送上去）
 
     /* ── 启动时绝不把网络往返挡在第一屏后面 ──
        旧写法是 await probe() → await boot()：两次串行的跨境请求（约 1.5 秒）
@@ -14385,6 +14422,9 @@ const Homework = {
     document.getElementById('hwText').value = '';
     UI.toast(targets.length > 1 ? `已布置给 ${targets.length} 个班` : '布置好了');
     this.renderList();
+    /* ==10.24== 布置完立刻推（和「今日检查」那条路一样，别指望 4 秒后那次防抖）：
+       主理人 2026-12-08 报「晚上布置的作业班助那边没有」，一部分就是这里没有主动推。 */
+    if (typeof Sync !== 'undefined' && Sync.on && Sync.on()) Sync.push();
   },
 
   del(id){
@@ -19323,11 +19363,15 @@ const Sync = {
   on(){ return !!Auth.token() && Auth.mode === 'cloud'; },
   call(action, extra = {}){ return Auth.call(action, extra); },
 
-  /** 拆成「机构共享」和「个人」两份。_ 开头的是本机临时状态，不上传 */
-  split(){
+  /** 拆成「机构共享」和「个人」两份。_ 开头的是本机临时状态，不上传。
+      ==10.24== onlyDirty：只取本机改过的键（push 默认走这个）。
+      没有脏键时返回空包 —— 不要为了「保险」再发一遍整包，那正是 413 的来源。 */
+  split(onlyDirty){
+    const dirty = onlyDirty ? new Set(Store.dirtyKeys()) : null;
     const shared = {};
     for (const [k, v] of Object.entries(Store.dump())){
       if (k.charAt(0) === '_') continue;
+      if (dirty && !dirty.has(k)) continue;
       shared[k] = v;
     }
     return { shared, personal: {} };
@@ -19416,6 +19460,12 @@ const Sync = {
   _want: false,      // 手里有改动还没确认上去
   _drain: null,      // 补推的定时器（合并连点，别一秒推十次）
   _backoff: 0,       // 推失败后的退避，成功即清零
+  /* ==10.24== 单次请求的上限（字节）：服务端整包上限 900KB，这里按 300KB 分批，
+     一批一批发。这样「数据越攒越大 → 某天所有推送都 413」这种悬崖不会再出现，
+     首次全量、或者一个键本身就很大（课表 86KB）时也能安全发出去。
+     服务端 mergeAll 是按键合并的，拆开发与一次发完语义完全一样。 */
+  CHUNK: 300 * 1024,
+
   async push(){
     if (!this.on()) return false;
     this._want = true;
@@ -19424,13 +19474,33 @@ const Sync = {
     this.status('同步中');
     let ok = false;
     try {
-      const { shared, personal } = this.split();
-      const j = await this.call('push', { shared, personal });
-      /* ==9.15== 服务端换了版本戳就存下来，下一轮 pull 才认得出「没变化」。
-         push 的回应不再带整包，只带机构身份卡（学生端落款要靠它把真名换掉） */
-      if (j.ver) Store.set('_syncVer', j.ver);
-      if (j.owner) Store.mergeRemote({ owner: j.owner });
-      if (j.shared || j.personal) Store.mergeRemote(Object.assign({}, j.shared || {}, j.personal || {}));
+      /* ==10.24== 只推脏键：布置一条作业只发 homework 一个键（几百字节）。
+         以前每次发整包 715KB，撞上 700KB 上限直接 413，改动就永远上不去。 */
+      const { shared, personal } = this.split(true);
+      const keys = Object.keys(shared);
+      if (!keys.length){                    // 没有本机改动：没什么可推的，别白跑一趟
+        this.status('已同步'); this._want = false; ok = true; this._backoff = 0;
+        return ok;
+      }
+      /* 按体积分批，单批不超过 CHUNK */
+      const batches = [];
+      let cur = {}, curN = 0;
+      keys.forEach(k => {
+        const size = JSON.stringify({ [k]: shared[k] }).length;
+        if (curN && curN + size > this.CHUNK){ batches.push(cur); cur = {}; curN = 0; }
+        cur[k] = shared[k]; curN += size;
+      });
+      if (Object.keys(cur).length) batches.push(cur);
+
+      let j = null;
+      for (let i = 0; i < batches.length; i++){
+        j = await this.call('push', { shared: batches[i], personal: i === 0 ? personal : {} });
+        if (j.ver) Store.set('_syncVer', j.ver);
+        if (j.owner) Store.mergeRemote({ owner: j.owner });
+        if (j.shared || j.personal) Store.mergeRemote(Object.assign({}, j.shared || {}, j.personal || {}));
+      }
+      /* 全部分批都成功了才算推完；中途失败不动脏键表，下次重推（按 id 合并，重发无害） */
+      Store.clearDirty();
       Store.set('_syncAt', Date.now());
       this.status('已同步');
       UI.staleBar(false);
