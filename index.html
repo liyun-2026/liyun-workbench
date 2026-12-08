@@ -14930,6 +14930,12 @@ const Quant = {
      同一天同一班只认 `_u` 最新的那条。 */
   uniq(logs){
     const idx = {}, out = [];
+    /* ==VoxOS 10.23== 考勤扣分的第二道网：同一天同一班同一状态多出一条怎么算。
+       写入端已经改成共用一个确定性 id（见 syncAtt），但**还没更新的旧客户端/看板**
+       仍可能写随机 id 的副本。旧的副本不该把人扣两次，所以在读这一层兜一次：
+       规范记录（id 自带学号）全留；随机 id 的多出来的那几条丢掉。
+       判定法：同组随机条数 R 与规范条数 C，只留 R−C 条（R>C 时说明规范记录盖不满）。 */
+    const attG = new Map();
     (logs || []).forEach(x => {
       if (!x) return;
       if (x._src === 'nightauto'){
@@ -14940,10 +14946,22 @@ const Quant = {
           return;
         }
         idx[k] = out.length;
+      } else if (x._src === 'att'){
+        const k = x.clsId + '|' + x.date + '|' + x.label + '|' + x.delta;
+        const g = attG.get(k) || { c: 0, r: [] };
+        if (this.attQidOf(x)) g.c++; else g.r.push(x.id);
+        attG.set(k, g);
+        out.push(x);
+        return;
       }
       out.push(x);
     });
-    return out;
+    const drop = new Set();
+    attG.forEach(g => {
+      if (!g.c || !g.r.length) return;                 // 没有规范记录就不裁决（可能是唯一的一条）
+      g.r.slice(Math.max(0, g.r.length - g.c)).forEach(id => { if (id) drop.add(id); });
+    });
+    return drop.size ? out.filter(x => !drop.has(x.id)) : out;
   },
 
   logFor(clsId, from, to){
@@ -15138,16 +15156,31 @@ const Quant = {
 
   /* ── 考勤 → 量化 ──
      在「考勤」里把学生标成迟到 / 病假 / 事假，量化里立刻出现对应的扣分，
-     不用再回量化页手动点一遍。考勤是源头，重算天生幂等：
-     先清掉该班该天由考勤生成的记录，再按当前考勤重建，所以反复标也不会重复。
+     不用再回量化页手动点一遍。考勤是源头，重算天生幂等。
      分值取自设置页「量化细则」里的 att:{状态}（默认 迟到/事假 −2、病假 −1）。
      ==5.53== 迟到改成按分钟：细则二·1「10 分钟内 2 分/分钟、超 10 分钟一律 20 分」。
-     分钟数从考勤记录（lateMin）读，重算时整条重算一次 —— 不是往旧分上再叠一笔。 */
+     分钟数从考勤记录（lateMin）读，重算时整条重算一次 —— 不是往旧分上再叠一笔。
+
+     ==VoxOS 10.23== 🔴 一天一人一条、id 必须定死。
+     2026-12-08 主理人报：06班 系统 189、看板 188，「只有一个病假却扣了两次」。
+     真因是**同一天同一人的病假被两个写入方各写了一条**：
+       · 学生打卡时服务端 syncAttQuant() 补写 —— id = 'q'+班+日期+学号（确定性）
+       · 教务端/看板跑本函数 —— 以前不给 id，Store.upsert 自动发随机 id
+     两边 id 对不上 → 合并后两条都活着 → 班分多扣一分。
+     现在这里改成和服务端**一字不差的同一个 id**，任何一端重算都是「改同一条」。
+     顺手把这一天这个班里的旧随机 id 残留（没有 studentId、也不是规范 id）清掉。 */
+  attQid(clsId, date, sid){ return 'q' + clsId + date + sid; },
+
+  /* 规范的 att 记录 id 里自带学号：q{班}{日期}{学号} */
+  attQidOf(x){
+    const id = String((x && x.id) || ''), clsId = String((x && x.clsId) || ''), date = String((x && x.date) || '');
+    const head = 'q' + clsId + date;
+    if (!clsId || !date || id.indexOf(head) !== 0) return '';
+    return id.slice(head.length);
+  },
+
   syncAtt(clsId, date){
     if (!clsId || !date) return;
-    Store.list('quant_log')
-      .filter(x => !x._d && x._src === 'att' && x.clsId === clsId && x.date === date)
-      .forEach(x => Store.softDelete('quant_log', x.id));
     const rules = Store.list('quant_rules');
     /* 一天点好几次名时取最重的那次：一次迟到就算迟到，后一次「正常」不能把前一次盖掉。
        迟到还要记住分钟 —— 取「最重那次」里分钟最多的那条。 */
@@ -15159,6 +15192,9 @@ const Quant = {
       if (!cur || rank(r.status) > rank(cur.status)
         || (rank(r.status) === rank(cur.status) && (r.lateMin || 0) > (cur.lateMin || 0))) byStu[r.studentId] = r;
     });
+
+    /* ① 算出这一天这个班「应该有哪些扣分记录」 */
+    const want = {};
     Store.list('students').filter(s => s.classId === clsId).forEach(s => {
       const rec = byStu[s.id];
       const st = rec ? rec.status : '';
@@ -15169,11 +15205,34 @@ const Quant = {
         const min = Math.max(1, Math.round(+(rec.lateMin || 1)));
         const pts = (typeof Att !== 'undefined' && Att.latePoints) ? Att.latePoints(min) : -(2 * min);
         if (!pts) return;
-        Store.upsert('quant_log', { clsId, date, label: '考勤·迟到 ' + min + ' 分钟', delta: pts, lateMin: min, _src: 'att' });
+        want[s.id] = { label: '考勤·迟到 ' + min + ' 分钟', delta: pts, lateMin: min };
         return;
       }
       if (!r.delta) return;
-      Store.upsert('quant_log', { clsId, date, label: r.label || st, delta: r.delta, _src: 'att' });
+      want[s.id] = { label: r.label || st, delta: r.delta, lateMin: undefined };
+    });
+
+    /* ② 清掉不该留的：不在应记名单里的（含旧随机 id 残留、以及状态改回正常的） */
+    Store.list('quant_log')
+      .filter(x => !x._d && x._src === 'att' && x.clsId === clsId && x.date === date)
+      .forEach(x => {
+        /* 学号两个来源：规范 id 里自带的那段，或记录上的 studentId */
+        const sid = this.attQidOf(x) || String(x.studentId || '');
+        /* ⚠️ 判「留」必须同时满足三条：认得出是谁、这个人现在确实该记、id 是规范的那个。
+           只判 id 规范会把「状态改回正常」的记录也留下（2026-12-08 回归第一版就漏在这）。 */
+        if (sid && want[sid] && x.id === this.attQid(clsId, date, sid)) return;
+        Store.softDelete('quant_log', x.id);
+      });
+
+    /* ③ 按名单写（同一个 id，值没变就不写，省一次写盘） */
+    Object.keys(want).forEach(sid => {
+      const w = want[sid], id = this.attQid(clsId, date, sid);
+      const old = Store.list('quant_log').find(x => x.id === id);
+      if (old && old.label === w.label && Number(old.delta) === Number(w.delta) && old.studentId === sid) return;
+      Store.upsert('quant_log', {
+        id, clsId, date, studentId: sid, label: w.label, delta: w.delta,
+        lateMin: w.lateMin, _src: 'att',
+      });
     });
   },
 
