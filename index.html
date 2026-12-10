@@ -7385,11 +7385,39 @@ const Health = {
   TIMEOUT: 15000,      // 单次探测上限，超了算「没回音」，不能卡住整轮巡检
   AUTO:  { open:0, '2h':2, '4h':4, '8h':8, off:-1 },
 
-  /* 到期项：这几样必须在腾讯云 / 域名注册商后台人工续，系统只能提前算天数 */
+  /* 到期项：这几样必须在腾讯云 / 域名注册商后台人工续，系统只能提前算天数
+     ==10.26== 2026-12-10 主理人报「提醒我说证书到期了」：这里还写着上一张证书的
+     2026-12-16，而 12-02 就已经换成新证书、新证书 2027-03-01 到期 —— 于是系统连报
+     「6 天后到期」的假警报。默认值改对，并用 dueFix() 把本机残留的旧值补正。 */
   DUE: [
-    { id:'ssl', name:'SSL 证书',           date:'2026-12-16', where:'腾讯云 EdgeOne 控制台 · 域名管理 → 证书' },
+    { id:'ssl', name:'SSL 证书',           date:'2027-03-01', where:'腾讯云 EdgeOne 控制台 · 域名管理 → 证书' },
     { id:'dom', name:'域名 liyun2026.top', date:'2027-09-18', where:'域名注册商后台 → 续费' }
   ],
+
+  /* 本机的 `_due:xxx` 是 _ 开头的本地键（不上云），所以光改默认值救不了已经存过旧值的设备。
+     只在「没设过」或「存的还是那张旧证书的日期」时补正 —— 主理人真手动填过别的日子就不动。
+     顺带把上次巡检缓存（`_health`.dues）里的旧日期也改掉：不然打开健康页、
+     侧栏徽标还照着旧那份算，照样显示「6 天后到期」。 */
+  dueFix(){
+    try {
+      const cur = String(Store.get('_due:ssl', '') || '');
+      const stale = !cur || cur <= '2026-12-16';
+      if (stale) Store.set('_due:ssl', '2027-03-01');
+      const rec = Store.get(this.KEY, null);
+      if (rec && Array.isArray(rec.dues)){
+        const it = rec.dues.find(x => x && x.id === 'ssl');
+        if (it && String(it.date || '') <= '2026-12-16'){
+          const days = this.daysTo('2027-03-01');
+          it.date = '2027-03-01'; it.days = days;
+          it.level = days === null ? 'skip' : (days <= 7 ? 'bad' : days <= 30 ? 'warn' : 'ok');
+          it.value = days === null ? '没填日期' : (days < 0 ? '已过期 ' + (-days) + ' 天' : (days + ' 天'));
+          /* 徽标读的是 rec.level，不重算的话侧栏那个红点还挂着 */
+          rec.level = this.grade(rec.items, rec.dues);
+          Store.set(this.KEY, rec);
+        }
+      }
+    } catch(e){}
+  },
 
   /* ── 版本代号（用户 2026-10-09 定：VoxOS，20 个内部版本一档）──
      'v72' → 'VoxOS 4.12'。代号写死，数字从 sw.js 上报的 VERSION 换算 ——
@@ -7595,6 +7623,7 @@ const Health = {
     });
 
     /* ── 到期 ── */
+    this.dueFix();                    // 先补正本机可能残留的旧证书日期，再算天数
     const dues = this.DUE.map(d => {
       const real = Store.get('_due:' + d.id, d.date);
       const days = this.daysTo(real);
@@ -7835,6 +7864,7 @@ const Health = {
   },
 
   render(){
+    this.dueFix();                  // 打开健康页先补正旧证书日期，别照着旧缓存报假警报
     const rec = this.safe();
     const net   = document.getElementById('healthNet');
     const res   = document.getElementById('healthRes');
