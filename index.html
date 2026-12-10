@@ -5251,7 +5251,7 @@ var Icon = {
       <div class="card">
         <h2><svg class="ic ic-inline" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ic-calendar"></use></svg>  到期提醒</h2>
         <div id="healthDue"></div>
-        <p class="hint">这两样得您本人登录腾讯云 / 域名后台续，我只负责提前把天数算出来提醒您。</p>
+        <p class="hint">上面这些都得您本人登录腾讯云 / 域名后台去续，我这边没法代操作，只负责提前把天数算出来提醒您。</p>
       </div>
 
       <div class="card">
@@ -7390,6 +7390,10 @@ const Health = {
      2026-12-16，而 12-02 就已经换成新证书、新证书 2027-03-01 到期 —— 于是系统连报
      「6 天后到期」的假警报。默认值改对，并用 dueFix() 把本机残留的旧值补正。 */
   DUE: [
+    /* ==10.26== 2026-12-10 加：EdgeOne 专业版套餐到期**比证书更致命** —— 证书是到期前一两天自动换新的，
+       套餐一停站点直接打不开，而且只能在控制台人工续。按「最近到期的排最前」放第一条。
+       ⚠️ 这个日期是记忆里的 2026-12-29，主理人尚未在控制台核实；他核实后改这一行即可（或点页面上的「改日期」）。 */
+    { id:'eo',  name:'EdgeOne 专业版套餐', date:'2026-12-29', where:'腾讯云 EdgeOne 控制台 · 套餐 → 续费' },
     { id:'ssl', name:'SSL 证书',           date:'2027-03-01', where:'腾讯云 EdgeOne 控制台 · 域名管理 → 证书' },
     { id:'dom', name:'域名 liyun2026.top', date:'2027-09-18', where:'域名注册商后台 → 续费' }
   ],
