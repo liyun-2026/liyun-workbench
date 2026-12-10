@@ -41,17 +41,17 @@ try{
       Quant.render(); SqConv.render();
       const b = document.getElementById('qConvBody');
       const meta = document.getElementById('qConvMeta');
-      const p = SqConv.plan(k.id);
+      const st = SqConv.stats(k.id);
       out.classes.push({ name: Util.clsName(k.id), score: Quant.score(k.id),
-        text: b ? b.textContent.replace(/\s+/g,' ').trim().slice(0,150) : '(没找到卡片)',
+        text: b ? b.textContent.replace(/\s+/g,' ').trim().slice(0,180) : '(没找到卡片)',
         meta: meta ? meta.textContent.trim() : '',
-        ready: p.rows.filter(x=>x.give>0).length, clsGiven: p.clsGiven, left: p.left });
+        times: st.times, given: st.given, leftTimes: st.leftTimes, leftPts: st.leftPts, week: st.week });
     }
     return out;
   })()`);
   console.log('版本戳', r.ver);
   r.classes.forEach(x=>{
-    console.log('\n【'+x.name+'】班分 '+x.score+' · 可折算 '+x.ready+' 人 · 已折算 '+x.clsGiven+' · 余 '+x.left);
+    console.log('\n【'+x.name+'】班分 '+x.score+' · 第 '+x.week+' 周 · '+x.times+' 笔 / 已给 '+x.given+' 分 · 还剩 '+x.leftTimes+' 笔 · '+x.leftPts+' 分');
     console.log('  标题右侧：', x.meta || '(空)');
     console.log('  卡面：', x.text);
   });
