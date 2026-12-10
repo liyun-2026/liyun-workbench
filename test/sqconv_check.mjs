@@ -1,6 +1,10 @@
 /**
- * 个人分 → 班分 换算回归（水位线 / 双上限 / 只折正分 / 幂等）
+ * 个人分 → 班分「手动兑换 + 记账」回归
  *   node test/sqconv_check.mjs [port]
+ * 口径（主理人 2026-12-10 第二次说清，为准）：
+ *   · 每次由教务自己填「用掉多少个人分 / 给班级加多少分」
+ *   · 每班每周最多 16 笔、班分累计 ≤50
+ *   · 个人分一分数不扣，只记「已兑换多少」
  */
 import { spawn } from 'node:child_process';
 import { mkdtemp } from 'node:fs/promises';
@@ -9,7 +13,7 @@ import path from 'node:path';
 for (const k of ['HTTP_PROXY','HTTPS_PROXY','http_proxy','https_proxy','ALL_PROXY','all_proxy']) delete process.env[k];
 process.env.NO_PROXY='*';
 const CHROME='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
-const PORT=process.argv[2]||'5251';
+const PORT=process.argv[2]||'5291';
 const BASE='http://127.0.0.1:'+PORT;
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const jf=u=>fetch(u,{signal:AbortSignal.timeout(20000)});
@@ -31,8 +35,8 @@ try{
   srv=spawn('node',['test/dev-server.mjs',PORT],{stdio:'ignore'});
   await waitFor(async()=>{const r=await jf(BASE+'/');return r.ok},40);
   const profile=await mkdtemp(path.join(tmpdir(),'sq-'));
-  chrome=spawn(CHROME,['--headless=new','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--remote-debugging-port=5511',`--user-data-dir=${profile}`,'--no-first-run','--no-proxy-server','about:blank'],{stdio:'ignore'});
-  const t=await waitFor(async()=>{const l=await(await jf('http://127.0.0.1:5511/json/list')).json();return l.find(x=>x.type==='page'&&x.webSocketDebuggerUrl)});
+  chrome=spawn(CHROME,['--headless=new','--no-sandbox','--disable-gpu','--disable-dev-shm-usage','--remote-debugging-port=5513',`--user-data-dir=${profile}`,'--no-first-run','--no-proxy-server','about:blank'],{stdio:'ignore'});
+  const t=await waitFor(async()=>{const l=await(await jf('http://127.0.0.1:5513/json/list')).json();return l.find(x=>x.type==='page'&&x.webSocketDebuggerUrl)});
   const c=await Cdp.conn(t.webSocketDebuggerUrl);
   await c.send('Runtime.enable');await c.send('Page.enable');
   const ld=c.once('Page.loadEventFired');
@@ -45,133 +49,119 @@ try{
     await Auth.submit();
     await new Promise(r=>setTimeout(r,1800));
     Auth.canEdit = () => true;
-    if(!Sync.on()) {}                       // dev 本机模式，不推
-    const cls = Store.upsert('classes',{id:'tclsSq', name:'换算测试班'});
-    const mk = n => Store.upsert('students',{id:'tsq'+n, name:'测试'+n, classId:cls.id, ord:n});
-    const A=mk(1), B=mk(2), C=mk(3), D=mk(4);
-    return { clsId: cls.id, ids:{A:A.id,B:B.id,C:C.id,D:D.id}, today: Util.today(), week: Quant.weekRange() };
+    const cls = Store.upsert('classes',{id:'tclsR2', name:'兑换测试班'});
+    const A = Store.upsert('students',{id:'trA', name:'甲同学', classId:cls.id, ord:1});
+    const B = Store.upsert('students',{id:'trB', name:'乙同学', classId:cls.id, ord:2});
+    Store.upsert('stu_quant',{id:'sqa1', studentId:A.id, label:'课堂积极', delta:20, date:Util.today()});
+    Store.upsert('stu_quant',{id:'sqa2', studentId:A.id, label:'表现进步', delta:5, date:Util.today()});
+    Store.upsert('stu_quant',{id:'sqb1', studentId:B.id, label:'课堂积极', delta:12, date:Util.today()});
+    /* 临时输入框：redeem 从 DOM 读两个数 */
+    const mk=(id)=>{const el=document.createElement('input'); el.id=id; document.body.appendChild(el); return el;};
+    mk('sqUse'); mk('sqGive');
+    return { clsId:cls.id, A:A.id, B:B.id, sumA: StuQ.sum(A.id), sumB: StuQ.sum(B.id), week: Quant.weekRange().from };
   })()`);
-  console.log('种子：', JSON.stringify(seed.ids), '· 本周', seed.week.from, '~', seed.week.to);
+  console.log('种子：甲', seed.sumA, '分 / 乙', seed.sumB, '分 · 本周', seed.week);
 
-  /* 给个人分：A=8（不够一档）B=25（两档）C=-10（全负）D=40（四档给到单人上限） */
-  const add = await c.eval(`(()=>{
-    const d=Util.today(), put=(sid,n)=>Store.upsert('stu_quant',{id:'stq'+sid, studentId:sid, label:'测试加'+n, delta:n, date:d});
-    put(${JSON.stringify(seed.ids.A)},8);
-    put(${JSON.stringify(seed.ids.B)},25);
-    put(${JSON.stringify(seed.ids.C)},-10);
-    put(${JSON.stringify(seed.ids.D)},40);
-    return Store.list('stu_quant').length;
+  const R = (use, give, sid) => c.eval(`(()=>{
+    document.getElementById('sqUse').value='${use}';
+    document.getElementById('sqGive').value='${give}';
+    SqConv.redeem('${sid || seed.A}');
+    const cls='${seed.clsId}';
+    const st=SqConv.stats(cls);
+    return { score: Quant.score(cls), times: st.times, given: st.given, leftTimes: st.leftTimes, leftPts: st.leftPts,
+             usedA: SqConv.usedOf('${seed.A}'), usedB: SqConv.usedOf('${seed.B}'),
+             sumA: StuQ.sum('${seed.A}'), sumB: StuQ.sum('${seed.B}'),
+             n: Store.list('quant_log').filter(x=>x&&!x._d&&x._src==='sq').length };
   })()`);
-  ok('造了 4 条个人分', add === 4, String(add));
 
-  const p1 = await c.eval(`(()=>{
-    const p = SqConv.plan('${seed.clsId}');
-    return { rows: p.rows.map(r=>({name:r.name,P:r.P,water:r.water,Wp:r.Wp,give:r.give,need:r.need,capped:r.capped})), left:p.left, clsGiven:p.clsGiven, n:p.rows.length };
+  console.log('\n① 甲：用 10 分 → 班 +5');
+  const r1 = await R(10, 5);
+  ok('班分 100 → 105', r1.score === 105, String(r1.score));
+  ok('本周记 1 笔', r1.times === 1, String(r1.times));
+  ok('本周已给 5 分', r1.given === 5, String(r1.given));
+  ok('甲已兑换记 10 分', r1.usedA === 10, String(r1.usedA));
+  ok('🔴 个人分一分数没扣（仍 ' + r1.sumA + '）', r1.sumA === seed.sumA, r1.sumA + ' vs ' + seed.sumA);
+  ok('剩余额度 15 笔 / 45 分', r1.leftTimes === 15 && r1.leftPts === 45, r1.leftTimes + '/' + r1.leftPts);
+
+  console.log('\n② 超额校验');
+  const r2 = await c.eval(`(()=>{
+    const before = Store.list('quant_log').filter(x=>x&&!x._d&&x._src==='sq').length;
+    document.getElementById('sqUse').value='999'; document.getElementById('sqGive').value='5';
+    SqConv.redeem('${seed.A}');
+    const after = Store.list('quant_log').filter(x=>x&&!x._d&&x._src==='sq').length;
+    return { before, after, msg: (document.getElementById('toast')||{}).textContent||'' };
   })()`);
-  const by = n => p1.rows.find(r=>r.name===n) || {};
-  console.log('\n① 首轮应给：', JSON.stringify(p1.rows));
+  ok('个人分不够 → 拒绝写入（笔数没变）', r2.before === r2.after, r2.before + '→' + r2.after);
+  ok('提示说清还剩多少可换', /只剩|可换/.test(r2.msg || ''), r2.msg);
 
-  ok('A 个人 8 分不够一档 → 不出现在清单', !by('测试1').name);
-  ok('C 个人 -10 分只算正分 → 不出现在清单', !by('测试3').name);
-  ok('B 25 分 → 水位 0、目标 20、应给 10', by('测试2').give === 10 && by('测试2').Wp === 20, JSON.stringify(by('测试2')));
-  ok('D 40 分 → 理论 20 但单人上限 15', by('测试4').give === 15 && by('测试4').capped === '单人已到上限', JSON.stringify(by('测试4')));
+  console.log('\n③ 乙：用 12 分 → 班 +8（累计 13 分）');
+  const r3 = await R(12, 8, seed.B);
+  ok('班分 105 → 113', r3.score === 113, String(r3.score));
+  ok('本周 2 笔 / 已给 13 分', r3.times === 2 && r3.given === 13, r3.times + '/' + r3.given);
+  ok('乙已兑换 12 分', r3.usedB === 12, String(r3.usedB));
 
-  /* 确认 B */
-  const c1 = await c.eval(`(()=>{
-    SqConv.confirm('${seed.clsId}','${seed.ids.B}');
-    const logs = Store.list('quant_log').filter(x=>x && x._src==='sq');
-    return { n: logs.length, logs: logs.map(x=>({id:x.id,label:x.label,delta:x.delta,lv:x._lv,week:x._week})), score: Quant.score('${seed.clsId}') };
+  console.log('\n④ 班分 50 上限');
+  const r4 = await c.eval(`(()=>{
+    /* 再加 40 分 → 13+40=53 超 50，应被拒；加 37 → 正好 50 通过 */
+    document.getElementById('sqUse').value='1'; document.getElementById('sqGive').value='40';
+    SqConv.redeem('${seed.A}');
+    const over = SqConv.stats('${seed.clsId}');
+    document.getElementById('sqUse').value='1'; document.getElementById('sqGive').value='37';
+    SqConv.redeem('${seed.A}');
+    const now = SqConv.stats('${seed.clsId}');
+    document.getElementById('sqUse').value='1'; document.getElementById('sqGive').value='1';
+    SqConv.redeem('${seed.A}');
+    const after = SqConv.stats('${seed.clsId}');
+    return { overGiven: over.given, overTimes: over.times, given: now.given, leftPts: now.leftPts,
+             afterGiven: after.given, afterTimes: after.times };
   })()`);
-  console.log('\n② 确认 B 后：', JSON.stringify(c1.logs), '· 班分', c1.score);
-  ok('只写 1 条折算记录', c1.n === 1, String(c1.n));
-  ok('折算 +10 进班分（100 → 110）', c1.score === 110, String(c1.score));
-  ok('id 是确定性的（sq+班+周+学号+L水位）', /^sq.*L20$/.test(c1.logs[0].id||''), c1.logs[0].id);
-  ok('名目写清是谁多少分', /折算/.test(c1.logs[0].label||'') && /25 分/.test(c1.logs[0].label||''), c1.logs[0].label);
+  ok('想加到 53 分被拒（仍是 13）', r4.overGiven === 13, String(r4.overGiven));
+  ok('加到正好 50 分通过', r4.given === 50 && r4.leftPts === 0, r4.given + '/' + r4.leftPts);
+  ok('已满 50 后再换被拒', r4.afterGiven === 50, String(r4.afterGiven));
 
-  /* 再算一次：B 水位已到 20，只剩 5 分不足一档 → 不该再给 */
-  const p2 = await c.eval(`(()=>{
-    const p = SqConv.plan('${seed.clsId}');
-    const b = p.rows.find(r=>r.name==='测试2');
-    return { hasB: !!b, rows: p.rows.map(r=>({name:r.name,give:r.give,water:r.water,Wp:r.Wp})) };
-  })()`);
-  ok('确认过的人不再重复出现（水位线生效）', !p2.hasB, JSON.stringify(p2.rows));
-
-  /* B 涨到 30 → 再满一档，应给 5 */
-  const c2 = await c.eval(`(()=>{
-    Store.upsert('stu_quant',{id:'stqB2', studentId:'${seed.ids.B}', label:'测试再加5', delta:5, date:Util.today()});
-    const p = SqConv.plan('${seed.clsId}');
-    const b = p.rows.find(r=>x=>x);
-    const row = p.rows.find(r=>r.name==='测试2');
-    return { row: row?{give:row.give,water:row.water,Wp:row.Wp}:null, P: SqConv.pointsOf('${seed.ids.B}', Quant.weekRange().from, Quant.weekRange().to) };
-  })()`);
-  ok('B 涨到 30 分（个人累计 30）', c2.P === 30, String(c2.P));
-  ok('水位 20 → 新档 30，再给 5', c2.row && c2.row.give === 5, JSON.stringify(c2.row));
-
-  /* 幂等：同一笔确认两次不叠加 */
-  const c3 = await c.eval(`(()=>{
-    SqConv.confirm('${seed.clsId}','${seed.ids.B}');
-    const before = Quant.score('${seed.clsId}');
-    SqConv.confirm('${seed.clsId}','${seed.ids.B}');
-    const after = Quant.score('${seed.clsId}');
-    const n = Store.list('quant_log').filter(x=>x && x._src==='sq').length;
-    return { before, after, n };
-  })()`);
-  ok('重复确认不再加分（' + c3.before + ' → ' + c3.after + '）', c3.before === c3.after, c3.before + '/' + c3.after);
-  ok('折算记录条数仍是 2 条', c3.n === 2, String(c3.n));
-
-  /* 全班上限 30 */
-  const c4 = await c.eval(`(()=>{
-    /* 再塞 6 个人各 20 分（各 2 档 = 10 分），先把全班额度撞满 */
-    for(let i=10;i<16;i++){
-      const s=Store.upsert('students',{id:'tsqx'+i, name:'加塞'+i, classId:'${seed.clsId}', ord:i});
-      Store.upsert('stu_quant',{id:'stqx'+i, studentId:s.id, label:'测试加20', delta:20, date:Util.today()});
+  console.log('\n⑤ 16 笔上限');
+  const r5 = await c.eval(`(()=>{
+    let lastToast='';
+    for (let i=0;i<20;i++){
+      document.getElementById('sqUse').value='1'; document.getElementById('sqGive').value='0';
+      /* give=0 会被"填分值"挡住，所以这里直接塞记录来压次数 */
+      Store.upsert('quant_log',{id:'sqfill'+i, clsId:'${seed.clsId}', studentId:'${seed.A}', date:Util.today(),
+        label:'压次数', delta:0, _src:'sq', _week:Quant.weekRange().from, _use:0});
     }
-    SqConv.confirm('${seed.clsId}', null);
-    const p = SqConv.plan('${seed.clsId}');
-    const rows = Store.list('quant_log').filter(x=>x && x._src==='sq');
-    return { given: rows.reduce((a,b)=>a+(+b.delta||0),0), left: p.left, score: Quant.score('${seed.clsId}'),
-             stillReady: p.rows.filter(r=>r.give>0).length, blocked: p.rows.filter(r=>r.give<=0).map(r=>r.name) };
+    document.getElementById('sqUse').value='1'; document.getElementById('sqGive').value='1';
+    SqConv.redeem('${seed.A}');
+    const st = SqConv.stats('${seed.clsId}');
+    return { times: st.times, leftTimes: st.leftTimes, full: st.full };
   })()`);
-  console.log('\n③ 撞全班上限后：', JSON.stringify(c4));
-  ok('全班折算累计不超过 30', c4.given <= 30, String(c4.given));
-  ok('plan 里剩余额度归零', c4.left === 0, String(c4.left));
-  ok('达上限的人被标出来而不是静默丢弃', c4.stillReady === 0 && c4.blocked.length > 0, JSON.stringify(c4.blocked));
+  ok('笔数已满 16（当前 ' + r5.times + '）', r5.times >= 16, String(r5.times));
+  ok('剩余次数归零 / 标为已满', r5.leftTimes === 0 && r5.full === true, r5.leftTimes + '/' + r5.full);
 
-  /* 撤销：软删一条折算 → 额度回来 */
-  const c5 = await c.eval(`(()=>{
-    const one = Store.list('quant_log').find(x=>x && x._src==='sq');
+  console.log('\n⑥ 撤销一笔 → 额度与已兑换自动退回');
+  const r6 = await c.eval(`(()=>{
+    const one = Store.list('quant_log').filter(x=>x&&!x._d&&x._src==='sq'&&x.studentId==='${seed.B}')[0];
+    const beforeUsed = SqConv.usedOf('${seed.B}');
+    const beforeTimes = SqConv.stats('${seed.clsId}').times;
     Store.softDelete('quant_log', one.id);
-    const p = SqConv.plan('${seed.clsId}');
-    return { left: p.left, score: Quant.score('${seed.clsId}') };
+    const st = SqConv.stats('${seed.clsId}');
+    return { beforeUsed, afterUsed: SqConv.usedOf('${seed.B}'), beforeTimes, times: st.times, given: st.given };
   })()`);
-  ok('撤销一条后额度回来（剩 ' + c5.left + ' 分）', c5.left > 0, String(c5.left));
+  ok('乙的已兑换从 12 退回 0', r6.beforeUsed === 12 && r6.afterUsed === 0, r6.beforeUsed + '→' + r6.afterUsed);
+  ok('班已给分数同步减 8（50 → 42）', r6.given === 42, String(r6.given));
+  ok('笔数退回 1 笔（' + r6.beforeTimes + ' → ' + r6.times + '）', r6.times === r6.beforeTimes - 1, r6.beforeTimes + '→' + r6.times);
 
-  /* 界面：卡片渲染 */
-  const ui = await c.eval(`(()=>{
-    Store.set('_qCls','${seed.clsId}');
-    App.go('quant'); Quant.render(); SqConv.render();
-    const b=document.getElementById('qConvBody');
-    return { html: b?b.textContent.replace(/\\s+/g,' ').trim().slice(0,220):'(空)' };
+  console.log('\n⑦ 界面渲染');
+  const r7 = await c.eval(`(()=>{
+    Store.set('_qCls','${seed.clsId}'); App.go('quant'); Quant.render(); SqConv.render();
+    const q = document.getElementById('qConvBody');
+    const panel = SqConv.panel('${seed.A}');
+    return { q: q?q.textContent.replace(/\\s+/g,' ').trim().slice(0,180):'(空)',
+             panel: panel.replace(/<[^>]+>/g,' ').replace(/\\s+/g,' ').trim().slice(0,200),
+             hasBtn: /兑换/.test(panel), hasUsed: /已兑换/.test(panel) };
   })()`);
-  console.log('\n④ 量化页卡片：', ui.html);
-  ok('卡片渲染出规则说明（每满 10 → +5）', /每满 10|个人分/.test(ui.html) || /上限/.test(ui.html), ui.html);
-
-  /* 空态：一个够档的都没有时，标题右侧仍要报「另有 N 人攒了 1-9 分」（v208 首版这里被 return 挡掉了） */
-  const empty = await c.eval(`(()=>{
-    const cls2 = Store.upsert('classes',{id:'tclsEmpty', name:'空态测试班'});
-    const s1 = Store.upsert('students',{id:'tse1', name:'攒分甲', classId:cls2.id, ord:1});
-    const s2 = Store.upsert('students',{id:'tse2', name:'攒分乙', classId:cls2.id, ord:2});
-    Store.upsert('stu_quant',{id:'ss1', studentId:s1.id, label:'课堂积极', delta:4, date:Util.today()});
-    Store.upsert('stu_quant',{id:'ss2', studentId:s2.id, label:'课堂积极', delta:3, date:Util.today()});
-    Store.set('_qCls', cls2.id);
-    Quant.render(); SqConv.render();
-    const b=document.getElementById('qConvBody');
-    const m=document.getElementById('qConvMeta');
-    return { body: b?b.textContent.replace(/\\s+/g,' ').trim():'(空)', meta: m?m.textContent.trim():'' };
-  })()`);
-  console.log('\n⑤ 空态：', empty.body, '| 标题右侧：', empty.meta || '(空)');
-  ok('空态也提示「另有 2 人攒了 1-9 分」', /另有 2 人/.test(empty.meta), empty.meta);
-  ok('空态文字说得清楚（还没人攒够 10 分）', /还没有人攒够/.test(empty.body), empty.body);
+  console.log('  量化页：', r7.q);
+  console.log('  档案面板：', r7.panel);
+  ok('量化页报出「笔 / 已给分 / 还剩」', /笔/.test(r7.q) && /已给/.test(r7.q), r7.q);
+  ok('档案面板有兑换按钮和「已兑换」记账', r7.hasBtn && r7.hasUsed, r7.panel);
 
   console.log('\n────────────');
   console.log((fail?'✗ ':'')+'通过 '+pass+' 项，失败 '+fail+' 项');

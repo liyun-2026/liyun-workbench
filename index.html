@@ -3848,6 +3848,11 @@ body.no-edit .nt-k, body.no-edit .nt-ck{cursor:default}
    班分那边一个字段都不用过滤，这是最不容易出错的写法。
    正分红 #c25650 / 负分绿 #2e7d4f，与量化页 delta 同色，不另立一套。 */
 .pq-top{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-top:2px}
+/* ==10.28== 个人分兑换面板（学员档案里那块） */
+.sq-box{margin-top:12px;padding:13px 14px;background:var(--bg);border:1px solid var(--line);border-radius:var(--radius)}
+.sq-h{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.sq-h b{font-weight:600;font-size:14.5px}
+.sq-box .pq-add .pq-l{flex:0 0 auto;width:118px}
 .pq-sum{font-size:30px;font-weight:600;line-height:1;font-variant-numeric:tabular-nums}
 .pq-sum.up{color:#c25650}
 .pq-sum.down{color:#2e7d4f}
@@ -5081,7 +5086,7 @@ var Icon = {
         <button class="btn ghost edit-only" style="margin-top:10px;white-space:normal" onclick="Quant.syncAllFromAtt()"><svg class="ic ic-inline" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ic-refresh"></use></svg>  按考勤重算本班（补历史 / 改了细则后）</button>
       </div>
       <div class="card wide">
-        <h2><svg class="ic ic-inline" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ic-bolt"></use></svg> 个人分折算成班分 <span class="hint" id="qConvMeta" style="display:inline;margin:0 0 0 auto"></span></h2>
+        <h2><svg class="ic ic-inline" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><use href="#ic-bolt"></use></svg> 个人分兑换成班分 <span class="hint" id="qConvMeta" style="display:inline;margin:0 0 0 auto">手动兑换 · 每周 16 笔 / 50 分</span></h2>
         <div id="qConvBody"></div>
       </div>
       <div class="card wide">
@@ -15474,156 +15479,157 @@ const EXAM = {
   },
 };
 
-/* ══════════ 个人量化分 → 班级量化分 ══════════
-   ==10.27== 2026-12-10 主理人：「想要学生们的量化分和班级分结合起来……一个学生量化分达到 8 分
-   的话，班级量化分加 10 分或加多少？给我核算一个合适的方案，既不会让分数滥用，也能激励学生」
-   ＋「如果个人量化分已经兑换过一次了，那这个分数该怎么处理」。
+/* ══════════ 个人量化分 → 班级量化分（手动兑换 + 记账） ══════════
+   ==10.28== 2026-12-10 主理人两次说清了口径，**以第二次为准，别再自作聪明加自动换算**：
+     ① 「学生的个人量化分是他个人量化分，只记个人的表现」—— 个人分不参与班分。
+     ② 「他的个人量化分我自己手动兑换成班级量化分」—— 换多少、给班多少，**由教务每次自己填**。
+     ③ 「兑换完之后我需要有一个方式帮我记得他已经兑换过多少分」—— 系统只负责记账。
+     ④ 「每个班最多一周只能有 16 次兑换机会，上限为 50 分」—— 16 笔 / 班 / 周；班分累计 ≤50 / 班 / 周。
 
-   核定口径（他 2026-12-10 在三个方案里选的）：
-     · **方案 B 中等型**：每满 LEVEL(10) 个人分 → 班分 +PER_LEVEL(5)
-     · **水位线**：个人分永不消耗（评优/档案用真实累计），只折算「新涨出来的那一段」
-     · **教务手动确认**：系统只算建议值，教务点一下才真正进班分
-     · 双上限：单人每周 ≤15、全班每周 ≤30
-     · 只折正分：个人被扣分只影响个人，不从班分再扣一次（避免双重惩罚）
+   ⚠️ v208 曾做过「每满 10 分自动 +5、系统算建议值」那一套，被主理人否掉了（他要自己掌握节奏）。
+     现在这套只剩三件事：**记下用掉多少个人分、给出多少班分、本周还剩几次多少分**。
 
-   🔴 水位不另存一张表 —— 直接从 quant_log 里 `_src==='sq'` 的记录反推：
-     · 每确认一次写一条 `{ id:'sq'+班+周+学号+'L'+新水位, delta:实给, _lv:折算档数 }`
-     · 水位 = Σ(_lv) × LEVEL，已给 = Σ(delta)
-     好处：天然同步、天然幂等（id 确定性）、可撤销（软删那条即退回额度）。
-
-   ⚠️ 触顶时水位照样推进到 Wp：上限就是上限，超出那一段作废，不许「攒着以后补发」——
-     否则一次触顶会在后半夜突然补一大笔，账就乱了。 */
+   记账位置：quant_log 里 `_src==='sq'` 的记录（班分要跟着涨，所以必须进这张账）。
+     · `delta` = 给班级加了多少分（进班分）
+     · `_use`  = 用掉这个学生多少个人分（个人分那边一分数不动，只在这里留个凭证）
+     · `_week` = 归属周（周一分界，跟班分周结对齐）
+   确定性 id `sq{班}{周}{学号}T{第几笔}`：同一笔重推动不叠加；撤销即自动退回次数与额度。 */
 const SqConv = {
-  LEVEL: 10,
-  PER_LEVEL: 5,
-  CAP_SINGLE: 15,
-  CAP_CLASS: 30,
+  TIMES: 16,          // 每班每周最多几笔兑换
+  PTS: 50,            // 每班每周兑换出来的班分上限
 
-  /** 某班某一周的所有折算记录（含墓碑过滤） */
-  week_logs(clsId, week){
+  /** 某班某一周的全部兑换记录 */
+  logs(clsId, week){
     return Store.list('quant_log')
       .filter(x => x && !x._d && x._src === 'sq' && x.clsId === clsId && x._week === week);
   },
 
-  /** 某人本周水位（已折算到第几分）与已给班分 */
-  stateOf(clsId, week, sid){
-    const mine = this.week_logs(clsId, week).filter(x => x.studentId === sid);
-    const lv = mine.reduce((s, x) => s + (Number(x._lv) || 0), 0);
-    const given = mine.reduce((s, x) => s + (Number(x.delta) || 0), 0);
-    return { water: lv * this.LEVEL, given };
+  /** 本周该班额度用了多少 */
+  stats(clsId){
+    const w = Quant.weekRange();
+    const ls = this.logs(clsId, w.from);
+    const given = ls.reduce((s, x) => s + (Number(x.delta) || 0), 0);
+    return {
+      week: w.from, times: ls.length, given,
+      leftTimes: Math.max(0, this.TIMES - ls.length),
+      leftPts: Math.max(0, this.PTS - given),
+      full: ls.length >= this.TIMES || given >= this.PTS,
+    };
   },
 
-  /** 某人本周个人分（只累加正分，扣分不影响折算） */
+  /** 这个人历史上已经兑换掉多少个人分（跨周累计，撤销会自动减回来） */
+  usedOf(sid){
+    return Store.list('quant_log')
+      .filter(x => x && !x._d && x._src === 'sq' && x.studentId === sid)
+      .reduce((s, x) => s + (Number(x._use) || 0), 0);
+  },
+
+  /** 这个人从兑换里给班级贡献了多少分 */
+  givenOf(sid){
+    return Store.list('quant_log')
+      .filter(x => x && !x._d && x._src === 'sq' && x.studentId === sid)
+      .reduce((s, x) => s + (Number(x.delta) || 0), 0);
+  },
+
+  /** 本周个人分（只累加正分；学生端那行提示用） */
   pointsOf(sid, from, to){
     return Store.list('stu_quant')
       .filter(x => x && !x._d && x.studentId === sid && x.date >= from && x.date <= to)
       .reduce((s, x) => { const d = Number(x.delta) || 0; return s + (d > 0 ? d : 0); }, 0);
   },
 
-  /** 算出某班「现在可以折算的」清单（纯计算，不写盘） */
-  plan(clsId){
-    const week = Quant.weekRange();
-    const clsGiven = this.week_logs(clsId, week.from).reduce((s, x) => s + (Number(x.delta) || 0), 0);
-    const students = Store.list('students', Util.byName).filter(s => s && !s._d && s.classId === clsId);
-    const rows = [];
-    students.forEach(s => {
-      const P = this.pointsOf(s.id, week.from, week.to);
-      if (!P) return;
-      const st = this.stateOf(clsId, week.from, s.id);
-      const Wp = Math.floor(P / this.LEVEL) * this.LEVEL;   // 目标水位
-      if (Wp <= st.water) return;                            // 没有新满一档
-      const levels = (Wp - st.water) / this.LEVEL;
-      const need = levels * this.PER_LEVEL;
-      const left1 = this.CAP_SINGLE - st.given;
-      const left2 = this.CAP_CLASS - clsGiven;
-      const give = Math.max(0, Math.min(need, left1, left2));
-      rows.push({ sid: s.id, name: s.name, P, water: st.water, Wp, levels, need, give,
-        capped: give < need ? (left1 <= left2 ? '单人已到上限' : '全班已到上限') : '' });
-    });
-    rows.sort((a, b) => b.give - a.give || b.P - a.P);
-    return { week, rows, clsGiven, left: Math.max(0, this.CAP_CLASS - clsGiven),
-             canEdit: Auth.canEdit() };
-  },
+  /* ── 兑换一笔 ──
+     校验顺序按「先看人、再看班」：个人的分不够先告诉他，别让他填完才发现班里额度也没了。 */
+  redeem(sid){
+    if (!Auth.canEdit()) return UI.toast('授课老师为只读视角，兑换由教务老师操作');
+    const s = Store.list('students').find(x => x && x.id === sid);
+    if (!s) return UI.toast('找不到这个学生');
+    const clsId = s.classId;
+    if (!clsId) return UI.toast('这个学生还没关联班级');
 
-  /** 确认折算：sid 为 null 表示整个班。全班额度边发边减，不许各自按"剩余 30"算满 */
-  confirm(clsId, sid){
-    if (!Auth.canEdit()) return UI.toast('授课老师为只读视角，折算由教务老师操作');
-    const p = this.plan(clsId);
-    const list = p.rows.filter(r => r.give > 0 && (!sid || r.sid === sid));
-    if (!list.length) return UI.toast('没有可折算的');
-    let total = 0, budget = p.left;            // 全班剩余额度，逐笔扣减
-    list.forEach(r => {
-      const give = Math.max(0, Math.min(r.give, budget));
-      if (give <= 0) return;                   // 额度用尽：这一笔不写、水位也不推进，留在待确认里
-      budget -= give;
-      const id = 'sq' + clsId + p.week.from + r.sid + 'L' + r.Wp;   // 确定性 id，重跑不叠加
-      /* 若因触顶被削过，续推也别再把差额补回来 —— _lv 记满档，delta 记实给 */
-      Store.upsert('quant_log', {
-        id, clsId, studentId: r.sid, date: Util.today(),
-        label: '个人分折算 · ' + r.name + ' ' + r.P + ' 分',
-        delta: give, _src: 'sq', _week: p.week.from, _lv: r.levels, _u: Date.now(),
-      });
-      total += give;
+    const useEl = document.getElementById('sqUse');
+    const giveEl = document.getElementById('sqGive');
+    const use = Math.round(Number(useEl && useEl.value) || 0);
+    const give = Math.round(Number(giveEl && giveEl.value) || 0);
+    if (!use || use <= 0) return UI.toast('填一下用掉多少个人分');
+    if (!give || give <= 0) return UI.toast('填一下给班级加多少分');
+
+    const total = StuQ.sum(sid);                  // 个人分累计
+    const used = this.usedOf(sid);
+    const avail = total - used;
+    if (use > avail) return UI.toast(`他只剩 ${avail} 个人分可换（累计 ${total}，已经换过 ${used}）`);
+
+    const st = this.stats(clsId);
+    if (st.leftTimes <= 0) return UI.toast(`这个班本周 ${this.TIMES} 笔兑换已经用完`);
+    if (give > st.leftPts) return UI.toast(`这个班本周只剩 ${st.leftPts} 分额度（上限 ${this.PTS}）`);
+
+    const week = st.week;
+    const id = 'sq' + clsId + week + sid + 'T' + (st.times + 1);   // 确定性 id，重推动不叠加
+    Store.upsert('quant_log', {
+      id, clsId, studentId: sid, date: Util.today(),
+      label: `个人分兑换 · ${s.name} 用 ${use} 分`,
+      delta: give, _src: 'sq', _week: week, _use: use, _u: Date.now(),
     });
-    if (!total) return UI.toast('全班本周折算额度已用尽（上限 ' + this.CAP_CLASS + ' 分）');
-    UI.toast('已折算 ' + total + ' 分进班分');
+    UI.toast(`已兑换：用掉 ${s.name} ${use} 个人分，${Util.clsName(clsId)} 班分 +${give}`);
     if (typeof Sync !== 'undefined' && Sync.on && Sync.on()) Sync.push();
-    this.render();
-    if (typeof Quant !== 'undefined') Quant.renderScore();
+    /* 页面可能没挂载（脚本/后台调用），重绘失败不能把这次兑换算成失败 */
+    try { if (typeof Student !== 'undefined') Student.renderDetail(); } catch(e){}
+    try { if (typeof Quant !== 'undefined'){ Quant.renderScore(); SqConv.render(); } } catch(e){}
   },
 
+  /** 学员档案里那块「兑换」面板（只在教务视角、且能编辑时出） */
+  panel(sid){
+    if (!Auth.canEdit()) return '';
+    const s = Store.list('students').find(x => x && x.id === sid);
+    if (!s || !s.classId) return '';
+    const total = StuQ.sum(sid);
+    const used = this.usedOf(sid);
+    /* 可用按 0 兜底：他可能先攒够换掉了，后来又被扣分，累计掉到兑换额度以下 —— 不能显示负数 */
+    const avail = Math.max(0, total - used);
+    const given = this.givenOf(sid);
+    const st = this.stats(s.classId);
+    const disabled = st.full || avail <= 0;
+    return `<div class="sq-box">
+      <div class="sq-h">
+        <b>兑换成班级量化分</b>
+        <span class="hint" style="margin:0">已兑换 <b>${used}</b> 分 · 可用 <b>${avail}</b> 分${given ? ` · 已给班级 +${given}` : ''}</span>
+      </div>
+      ${total < used ? `<p class="hint" style="margin:6px 0 0">他累计现在是 ${total} 分，比已兑换的 ${used} 分还少（兑换后有被扣分），可用一律按 0 算。</p>` : ''}
+      ${disabled
+        ? `<p class="hint" style="margin:6px 0 0">${avail <= 0 ? '他暂时没有可兑换的个人分。' : `这个班本周额度已用完（${st.times}/${this.TIMES} 笔 · ${st.given}/${this.PTS} 分）。`}</p>`
+        : `<div class="pq-add" style="margin-top:10px">
+            <input class="pq-l" type="number" id="sqUse" min="1" step="1" placeholder="用掉个人分" style="max-width:120px">
+            <input class="pq-l" type="number" id="sqGive" min="1" step="1" placeholder="给班级加分" style="max-width:120px">
+            <button class="btn" onclick="SqConv.redeem('${sid}')">兑换</button>
+          </div>`}
+      <p class="hint" style="margin:8px 0 0">本周这个班还剩 <b>${st.leftTimes}</b> 笔 · <b>${st.leftPts}</b> 分额度（每周 ${this.TIMES} 笔 / ${this.PTS} 分）。
+        兑换只在这里记账，<b>个人分一分数都不会被扣掉</b>，评优和档案里看到的仍是他的真实累计。</p>
+    </div>`;
+  },
+
+  /** 量化页那块：只做本周额度与已兑换的展示（兑换入口在学员档案） */
   render(){
     const el = document.getElementById('qConvBody');
     if (!el) return;
     const clsId = Quant._cls();
     if (!clsId){ el.innerHTML = '<div class="empty">先选个班级</div>'; return; }
-    this.renderMeta(clsId);          // 必须在下面的空态 return 之前 —— 否则没人够档时这句永远不显示
-    const p = this.plan(clsId);
-    const ready = p.rows.filter(r => r.give > 0);
-    const blocked = p.rows.filter(r => r.give <= 0);
-    /* 「全部折算」按钮上的数字必须跟真正会给的总量一致 —— 单笔合计超了全班上限就按上限写 */
-    const budgetLeft = Math.max(0, this.CAP_CLASS - p.clsGiven);
-    const batch = Math.min(ready.reduce((a, b) => a + b.give, 0), budgetLeft);
-    const head = `<p class="hint" style="margin:0 0 10px">每满 <b>${this.LEVEL}</b> 个人分 → 班分 <b>+${this.PER_LEVEL}</b>
-      · 单人每周上限 <b>${this.CAP_SINGLE}</b> · 全班每周上限 <b>${this.CAP_CLASS}</b>
-      · 本周本班已折算 <b>${p.clsGiven}</b> 分，还能给 <b>${p.left}</b> 分</p>`;
-    if (!p.rows.length){
-      el.innerHTML = head + '<div class="empty">本周还没有人攒够 ' + this.LEVEL + ' 个人分</div>';
-      return;
-    }
-    const rowHtml = r => {
-      const tier = '第 ' + (r.Wp / this.LEVEL) + ' 档';
-      if (r.give <= 0) return `<div class="item" style="opacity:.55">
-          <span class="grow">${Util.esc(r.name)} <span class="hint" style="display:inline;margin:0">个人 ${r.P} 分 · ${tier} · ${r.capped || '已折算'}</span></span>
-          <b class="num" style="font-size:16px;flex-shrink:0">+0</b></div>`;
-      return `<div class="item">
-          <span class="grow">${Util.esc(r.name)}
-            <span class="hint" style="display:inline;margin:0">个人 ${r.P} 分 · 折算到 ${r.Wp} 分 · ${tier}${r.capped ? ' · ' + r.capped : ''}</span></span>
-          <b class="num" style="font-size:18px;flex-shrink:0;color:#c25650">+${r.give}</b>
-          ${p.canEdit ? `<button class="chip" style="flex-shrink:0;margin-left:8px" onclick="SqConv.confirm('${clsId}','${r.sid}')">确认</button>` : ''}
-        </div>`;
-    };
-    el.innerHTML = head
-      + ready.map(rowHtml).join('')
-      + (blocked.length ? `<p class="hint" style="margin:10px 0 4px">已达上限（本轮不再给分）</p>` + blocked.map(rowHtml).join('') : '')
-      + (p.canEdit && ready.length
-          ? `<div class="row" style="margin-top:12px"><button class="btn edit-only" onclick="SqConv.confirm('${clsId}',null)">全部折算（+${batch} 分）</button></div>`
-          : '')
-      + '<p class="hint" style="margin-top:8px">个人分不会被扣掉 —— 评优、档案里看到的仍是他的真实累计。这里只把「新涨出来的那一段」折成班分，确认过就不会重复给。</p>';
-  },
-
-  /** 卡片标题右侧那句：攒了 1–9 分的人也算一个数，否则学生以为自己被漏掉 */
-  renderMeta(clsId){
-    const meta = document.getElementById('qConvMeta');
-    if (!meta) return;
-    const week = Quant.weekRange();
-    const stu = Store.list('students', Util.byName).filter(s => s && !s._d && s.classId === clsId);
-    let near = 0;
-    stu.forEach(s => {
-      const P = this.pointsOf(s.id, week.from, week.to);
-      if (P > 0 && P < this.LEVEL) near++;
-    });
-    meta.textContent = near ? '另有 ' + near + ' 人攒了 1–' + (this.LEVEL - 1) + ' 分，还没到一档' : '';
+    const st = this.stats(clsId);
+    const rows = this.logs(clsId, st.week);
+    const names = sid => { const s = Store.list('students').find(x => x && x.id === sid); return s ? s.name : '(已移除)'; };
+    el.innerHTML = `
+      <div class="pq-top" style="margin-bottom:4px">
+        <span class="pq-sum ${st.times ? 'up' : 'zero'}">${st.times}</span>
+        <span class="hint" style="margin:0">笔 / ${this.TIMES} 笔 · 已给班分 <b>${st.given}</b> / ${this.PTS} 分 · 还剩 <b>${st.leftTimes}</b> 笔、<b>${st.leftPts}</b> 分</span>
+      </div>
+      <p class="hint" style="margin:2px 0 10px">兑换由您<b>手动</b>做：去「学员档案」选中某个学生，在「个人加扣分」卡片里填「用掉多少个人分 / 给班级加多少分」。
+        个人分只记个人表现，不自动折班分。</p>
+      ${rows.length ? rows.map(x => `<div class="item">
+          <span class="grow">${Util.esc(names(x.studentId))}
+            <span class="hint" style="display:inline;margin:0">用掉 ${Number(x._use) || 0} 个人分 · ${Util.esc(String(x.date || ''))}</span></span>
+          <b class="num" style="font-size:17px;flex-shrink:0;color:#c25650">+${Number(x.delta) || 0}</b>
+        </div>`).join('')
+        : '<div class="empty">本周还没有兑换记录</div>'}
+      <p class="hint" style="margin-top:8px">撤销某一笔：在下面「加扣分记录」里点那一行的 ✕，次数和额度会自动退回。</p>`;
   },
 };
 
@@ -16492,7 +16498,8 @@ const StuQ = {
       </div>
       <p class="hint" style="margin:4px 0 0">${asStu
         ? '这是老师给你记的个人加减分，不并进班级量化；班级加减分在「本班量化」里看。'
-        : '这份分只算这个人的，不会并进班级量化；班级加减分仍在「量化」页按班记。'}</p>
+        : '这份分只算这个人的，不会自动并进班级量化；要让班分涨，用下面这块手动兑换。'}</p>
+      ${asStu ? '' : (typeof SqConv !== 'undefined' ? SqConv.panel(sid) : '')}
       ${presets}
       ${list}
     </div>`;
@@ -21140,8 +21147,8 @@ const StuQuant = {
             const given = SqConv.week_logs(clsId, week.from)
               .filter(x => x.studentId === sid0).reduce((a, x) => a + (Number(x.delta) || 0), 0);
             head.innerHTML += `<p class="hint" style="font-size:13.5px;color:var(--text)">
-              我本周个人量化 <b>${myP}</b> 分${given ? `，已为班级贡献 <b style="color:#c25650">+${given}</b> 班分` : ''}。
-              每满 ${SqConv.LEVEL} 分教务确认后可给班级 +${SqConv.PER_LEVEL} 分${myP % SqConv.LEVEL ? `，再攒 ${SqConv.LEVEL - myP % SqConv.LEVEL} 分又够一档` : ''}。</p>`;
+              我本周个人量化 <b>${myP}</b> 分${given ? `，老师已经把我的 <b style="color:#c25650">${SqConv.usedOf(sid0)}</b> 分兑换成班级 <b style="color:#c25650">+${given}</b> 分` : ''}。
+              个人分不会因为兑换被扣掉，仍是你的累计。</p>`;
           }
         } catch(e){}
       }

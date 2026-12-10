@@ -29,11 +29,11 @@ try{
   const t=await waitFor(async()=>{const l=await(await jf('http://127.0.0.1:5521/json/list')).json();return l.find(x=>x.type==='page'&&x.webSocketDebuggerUrl)});
   const c=await Cdp.conn(t.webSocketDebuggerUrl);
   await c.send('Runtime.enable');await c.send('Page.enable');
-  await c.send('Emulation.setDeviceMetricsOverride',{width:1240,height:1400,deviceScaleFactor:2,mobile:false});
+  await c.send('Emulation.setDeviceMetricsOverride',{width:1240,height:1600,deviceScaleFactor:2,mobile:false});
   const ld=c.once('Page.loadEventFired');
   await c.send('Page.navigate',{url:BASE+'/?nosw=1'});await ld;await sleep(2300);
 
-  const box = await c.eval(`(async()=>{
+  await c.eval(`(async()=>{
     if(!Auth.mode) await Auth.probe();
     document.getElementById('gUser').value='看板测试教务';
     document.getElementById('gPass').value='boardpass123';
@@ -41,38 +41,53 @@ try{
     await new Promise(r=>setTimeout(r,1800));
     Auth.canEdit = () => true;
     const cls = Store.upsert('classes',{id:'tclsShot', name:'考前05班'});
-    const data = [
-      ['邢耘戈', 32], ['刘艺霖', 24], ['王婧琪', 18], ['田千美子', 12],
-      ['许适尧', 9], ['包君豪', -4], ['孟婷', 0], ['李苏嬿', 0]
-    ];
-    data.forEach(([nm, p], i) => {
-      const s = Store.upsert('students',{id:'tshot'+i, name:nm, classId:cls.id, ord:i+1});
-      if (p) Store.upsert('stu_quant',{id:'sst'+i, studentId:s.id, label:'课堂积极', delta:p, date:Util.today()});
-    });
-    /* 造两笔已有的班分流水，让「本周已折算」有真实感 */
-    Store.upsert('quant_log',{id:'qs1', clsId:cls.id, date:Util.today(), label:'全勤（无请假 / 迟到 / 早退 / 旷课，班级）', delta:30});
-    Store.upsert('quant_log',{id:'qs2', clsId:cls.id, date:Util.today(), label:'教室卫生与安全排查 优秀', delta:20});
-    Store.set('_qCls', cls.id);
-    App.go('quant');
-    await new Promise(r=>setTimeout(r,400));
-    Quant.render();
-    await new Promise(r=>setTimeout(r,500));
-    const el = document.getElementById('qConvBody');
-    const card = el ? el.closest('.card') : null;
-    if (card) card.scrollIntoView({block:'center'});
-    await new Promise(r=>setTimeout(r,400));
-    const r = card ? card.getBoundingClientRect() : {x:0,y:0,width:0,height:0};
-    return { x:r.x, y:r.y, w:r.width, h:r.height,
-             head: el ? el.textContent.replace(/\\s+/g,' ').trim().slice(0,160) : '(空)' };
+    const s = Store.upsert('students',{id:'tshotX', name:'邢耘戈', classId:cls.id, ord:1});
+    [['课堂积极',2],['课堂积极',2],['表现进步',2],['背诵过关',1],['课堂违纪',-2],
+     ['表现进步',2],['课堂积极',2],['背诵过关',1],['课堂积极',2],['表现进步',2]].forEach(([l,d],i)=>
+      Store.upsert('stu_quant',{id:'sstx'+i, studentId:s.id, label:l, delta:d, date:Util.today()}));
+    Store.set('_pfCls', cls.id); Store.set('_pfStu', s.id); Store.set('_qCls', cls.id);
+    /* 量化页那笔额度：先造两笔兑换，让「还剩几次」有真实感 */
+    Store.upsert('quant_log',{id:'qz1', clsId:cls.id, studentId:s.id, date:Util.today(),
+      label:'个人分兑换 · 邢耘戈 用 10 分', delta:12, _src:'sq', _week:Quant.weekRange().from, _use:10});
+    App.go('profile');
+    await new Promise(r=>setTimeout(r,700));
   })()`);
-  console.log('区域', JSON.stringify({x:box.x,y:box.y,w:box.w,h:box.h}));
-  console.log('卡面', box.head);
-  if (box.w > 10){
-    const shot = await c.send('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,
-      clip:{x:Math.max(0,box.x-14),y:Math.max(0,box.y-14),width:box.w+28,height:box.h+28,scale:2}});
+
+  const grab = async (sel, label) => {
+    const box = await c.eval(`(()=>{
+      const el=document.querySelector(${JSON.stringify(sel)});
+      if(!el) return null;
+      const r=el.getBoundingClientRect();
+      return {x:r.x+window.scrollX, y:r.y+window.scrollY, w:r.width, h:r.height};
+    })()`);
+    if (!box || box.w < 10) { console.log('取不到', label); return; }
+    const full = await c.send('Page.captureScreenshot',{format:'png',captureBeyondViewport:true});
     const fs = await import('node:fs');
-    const out = process.env.HOME + '/Desktop/砺蕴教务系统/个人分折算-量化页.png';
-    fs.writeFileSync(out, Buffer.from(shot.data,'base64'));
-    console.log('已存', out);
-  }
+    fs.writeFileSync('/tmp/sqplan/' + label + '-full.png', Buffer.from(full.data,'base64'));
+    fs.writeFileSync('/tmp/sqplan/' + label + '-rect.json', JSON.stringify(box),'utf8');
+    console.log('整页已存', label, '矩形', JSON.stringify(box));
+  };
+
+  /* 学员档案里那张「个人加扣分」卡（现在含兑换面板） */
+  const cardSel = await c.eval(`(()=>{
+    const box = document.querySelector('#pfBody .pq-top');
+    const card = box ? box.closest('.card') : null;
+    if (card) card.classList.add('shot-target');
+    return card ? '.shot-target' : '';
+  })()`);
+  if (cardSel) await grab(cardSel, 'A-学员档案');
+  else console.log('档案卡片没找到');
+
+  /* 量化页额度卡 */
+  const qSel = await c.eval(`(async()=>{
+    App.go('quant'); Quant.render(); SqConv.render();
+    await new Promise(r=>setTimeout(r,500));
+    const el=document.getElementById('qConvBody');
+    const card = el ? el.closest('.card') : null;
+    document.querySelectorAll('.shot-target').forEach(x=>x.classList.remove('shot-target'));
+    if (card){ card.classList.add('shot-target'); return '.shot-target'; }
+    return '';
+  })()`);
+  if (qSel) await grab(qSel, 'B-量化页');
+  else console.log('量化页卡片没找到');
 }finally{try{chrome&&chrome.kill()}catch{} try{srv&&srv.kill()}catch{}}
