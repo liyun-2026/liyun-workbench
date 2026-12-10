@@ -156,6 +156,23 @@ try{
   console.log('\n④ 量化页卡片：', ui.html);
   ok('卡片渲染出规则说明（每满 10 → +5）', /每满 10|个人分/.test(ui.html) || /上限/.test(ui.html), ui.html);
 
+  /* 空态：一个够档的都没有时，标题右侧仍要报「另有 N 人攒了 1-9 分」（v208 首版这里被 return 挡掉了） */
+  const empty = await c.eval(`(()=>{
+    const cls2 = Store.upsert('classes',{id:'tclsEmpty', name:'空态测试班'});
+    const s1 = Store.upsert('students',{id:'tse1', name:'攒分甲', classId:cls2.id, ord:1});
+    const s2 = Store.upsert('students',{id:'tse2', name:'攒分乙', classId:cls2.id, ord:2});
+    Store.upsert('stu_quant',{id:'ss1', studentId:s1.id, label:'课堂积极', delta:4, date:Util.today()});
+    Store.upsert('stu_quant',{id:'ss2', studentId:s2.id, label:'课堂积极', delta:3, date:Util.today()});
+    Store.set('_qCls', cls2.id);
+    Quant.render(); SqConv.render();
+    const b=document.getElementById('qConvBody');
+    const m=document.getElementById('qConvMeta');
+    return { body: b?b.textContent.replace(/\\s+/g,' ').trim():'(空)', meta: m?m.textContent.trim():'' };
+  })()`);
+  console.log('\n⑤ 空态：', empty.body, '| 标题右侧：', empty.meta || '(空)');
+  ok('空态也提示「另有 2 人攒了 1-9 分」', /另有 2 人/.test(empty.meta), empty.meta);
+  ok('空态文字说得清楚（还没人攒够 10 分）', /还没有人攒够/.test(empty.body), empty.body);
+
   console.log('\n────────────');
   console.log((fail?'✗ ':'')+'通过 '+pass+' 项，失败 '+fail+' 项');
 }finally{

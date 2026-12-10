@@ -15577,6 +15577,7 @@ const SqConv = {
     if (!el) return;
     const clsId = Quant._cls();
     if (!clsId){ el.innerHTML = '<div class="empty">先选个班级</div>'; return; }
+    this.renderMeta(clsId);          // 必须在下面的空态 return 之前 —— 否则没人够档时这句永远不显示
     const p = this.plan(clsId);
     const ready = p.rows.filter(r => r.give > 0);
     const blocked = p.rows.filter(r => r.give <= 0);
@@ -15609,7 +15610,6 @@ const SqConv = {
           ? `<div class="row" style="margin-top:12px"><button class="btn edit-only" onclick="SqConv.confirm('${clsId}',null)">全部折算（+${batch} 分）</button></div>`
           : '')
       + '<p class="hint" style="margin-top:8px">个人分不会被扣掉 —— 评优、档案里看到的仍是他的真实累计。这里只把「新涨出来的那一段」折成班分，确认过就不会重复给。</p>';
-    this.renderMeta(clsId);
   },
 
   /** 卡片标题右侧那句：攒了 1–9 分的人也算一个数，否则学生以为自己被漏掉 */
