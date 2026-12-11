@@ -19214,16 +19214,41 @@ const Auth = {
   /* ==5.51== 超时/重试可按请求单独调：学生账号页的 users:list 在生产实测要
      22~35 秒（平台 Blob 逐条读），统一 20 秒口径会把它整条掐死。
      调用方传 { timeout: 60000, retries: 1 } —— 不影响其他请求的 20 秒。 */
+  /* ══════════ 同步包体积治理（==12.11==）══════════
+     实测：`pull` 的全量响应 927,487 字节**明文**出网（EdgeOne 只给静态资源做 brotli，
+     边缘函数的响应原样透传），而单请求超时是 20 秒 —— 手机弱网拉不完，界面永远「同步中」。
+     做法：应用层 gzip，超 32KB 的请求先压、服务端压过的响应在这里解开，
+     中间层（CDN / 代理）完全不参与，压不压都在我们手里。
+     压不了（老浏览器没 CompressionStream）就照旧发明文，服务端两种都认。 */
+  _b64(u8){ let s=''; const CH=0x8000;
+    for(let i=0;i<u8.length;i+=CH) s+=String.fromCharCode.apply(null,u8.subarray(i,i+CH));
+    return btoa(s); },
+  _u8(b){ const s=atob(b); const u=new Uint8Array(s.length);
+    for(let i=0;i<s.length;i++) u[i]=s.charCodeAt(i); return u; },
+  async _gz(str){
+    const cs = new CompressionStream('gzip');
+    const ab = await new Response(new Blob([str]).stream().pipeThrough(cs)).arrayBuffer();
+    return this._b64(new Uint8Array(ab)); },
+  async _unGz(b64){
+    const ds = new DecompressionStream('gzip');
+    const ab = await new Response(new Blob([this._u8(b64)]).stream().pipeThrough(ds)).arrayBuffer();
+    return new TextDecoder().decode(ab); },
+
   async call(action, extra = {}, _attempt = 0, opts = {}){
     const RETRY = [1000, 3000];
     const MAX_TRY = (opts && typeof opts.retries === 'number') ? Math.max(0, opts.retries) : RETRY.length;
     const TIMEOUT = (opts && opts.timeout) || 20000;
     let r;
+    /* 请求体超 32KB 才压 —— 布置作业那种几百字节不走这条路，别为省几十字节多绕一圈 */
+    let bodyText = JSON.stringify(Object.assign({ action, token: this.token() }, extra));
+    if (this._gzOk && typeof CompressionStream !== 'undefined' && bodyText.length > 32768){
+      try { bodyText = JSON.stringify({ _gz: 1, gz: await this._gz(bodyText) }); } catch(e){}
+    }
     try {
       r = await fetch('/api/sync', {
         method:'POST',
         headers:{ 'content-type':'application/json' },
-        body: JSON.stringify(Object.assign({ action, token: this.token() }, extra)),
+        body: bodyText,
         signal: (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) ? AbortSignal.timeout(TIMEOUT) : undefined
       });
     } catch (err) {
@@ -19261,6 +19286,18 @@ const Auth = {
       e.code = 'NO_BACKEND';
       this._connErr = e.message;
       throw e;
+    }
+    /* 服务端声明认得压缩包（hello 带 _gzc:1）→ 之后的大请求才敢压 */
+    if (j && j._gzc) this._gzOk = true;
+    /* 服务端压过的大响应：解回正常对象，上层调用方完全无感 */
+    if (j && j._gz && j.gz){
+      try { j = JSON.parse(await this._unGz(j.gz)); }
+      catch(e){
+        const e2 = new Error('数据解压失败，刷新一次页面再试');
+        e2.code = 'BADGZ';
+        this._connErr = e2.message;
+        throw e2;
+      }
     }
     this._connErr = '';
     if (!r.ok){
@@ -19590,7 +19627,8 @@ const Sync = {
     let fresh = false;
     try {
       /* ==9.15== 带上本地已知的版本戳。服务端一轮比对就决定要不要给整包 */
-      const j = await this.call('pull', { since: Store.get('_syncVer') || '' });
+      /* 45 秒：全量包再大也要给弱网留够时间（压缩后 ~120KB，这条只是兜底） */
+      const j = await Auth.call('pull', { since: Store.get('_syncVer') || '' }, 0, { timeout: 45000 });
       if (j.ver) Store.set('_syncVer', j.ver);
       /* 云端这段时间没变：服务端只回了个人数据 + 时钟（几百字节）。
          合一下就收工，不合并 shared、不重绘 —— 这才是省流量的关键。 */

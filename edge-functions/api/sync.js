@@ -269,6 +269,50 @@ function json(obj, status = 200) {
   });
 }
 
+/* ══════════ 应用层 gzip（==12.11==）══════════
+   实测：EdgeOne 会给静态资源做 brotli（1.4MB 的 index.html 出网 452KB），
+   但**边缘函数的响应原样透传** —— `pull` 的全量包 927,487 字节明文出网。
+   手机端单请求超时 20 秒，900KB 常常拉不完 → 一直「同步中」（主理人 2026-12-11 报）。
+   这里把大包 gzip 完再 base64 塞进 {_gz:1,gz:'…'}，客户端 Auth.call 一处解压；
+   CDN / 代理完全不参与，行为确定，也不怕中间层再压一遍。
+   请求方向同理：客户端超 32KB 的包先压，这里解。 */
+function b64FromU8(u8){
+  let s = '';
+  const CH = 0x8000;                       // 分块，别一次性铺开几万个参数字符
+  for (let i = 0; i < u8.length; i += CH) s += String.fromCharCode.apply(null, u8.subarray(i, i + CH));
+  return btoa(s);
+}
+function u8FromB64(b){
+  const s = atob(b);
+  const u = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+  return u;
+}
+async function gzipB64(str){
+  const cs = new CompressionStream('gzip');
+  const ab = await new Response(new Blob([str]).stream().pipeThrough(cs)).arrayBuffer();
+  return b64FromU8(new Uint8Array(ab));
+}
+async function gunzipB64(b64){
+  const ds = new DecompressionStream('gzip');
+  const ab = await new Response(new Blob([u8FromB64(b64)]).stream().pipeThrough(ds)).arrayBuffer();
+  return new TextDecoder().decode(ab);
+}
+/* 大响应走压缩；压不动（太小 / 压完反而更大）就退回明文。解开失败也不能让客户端拿不到数据。 */
+async function jsonGz(obj, status = 200){
+  const str = JSON.stringify(obj);
+  try {
+    if (str.length > 3000){
+      const gz = await gzipB64(str);
+      if (gz.length < str.length * 0.85)
+        return new Response(JSON.stringify({ _gz: 1, gz }), {
+          status, headers: { 'content-type': 'application/json; charset=utf-8' },
+        });
+    }
+  } catch (e) { /* 平台没有 CompressionStream 就照旧明文 */ }
+  return json(obj, status);
+}
+
 function store() {
   return getStore({ name: 'dashboard', consistency: 'strong' });
 }
@@ -1710,15 +1754,21 @@ export async function onRequestPost(context) {
   const s = store();
 
   let body;
-  try { body = await request.json(); }
-  catch { return json({ error: '请求格式不对' }, 400); }
+  try {
+    const text = await request.text();
+    body = JSON.parse(text);
+    /* 客户端压过的请求（>32KB 才会压）：{_gz:1, gz:'base64'} → 先解开再当正常 body 用 */
+    if (body && body._gz && body.gz) body = JSON.parse(await gunzipB64(body.gz));
+  } catch { return json({ error: '请求格式不对' }, 400); }
 
   const action = String(body.action || 'login');
 
   try {
     /* 探活：前端用它判断「这个地址背后有没有服务端」，据此决定用云端还是本机模式。
        不需要令牌、不碰数据，只是一声「在」。 */
-    if (action === 'hello') return json({ ok: true, service: 'liyun-workbench' });
+    /* _gzc:1 = 「这个后端认得客户端压过的包」。客户端探活时拿到它才敢压请求，
+       免得平台哪天砍掉 DecompressionStream，压上去的服务端解不开、连登录都废掉。 */
+    if (action === 'hello') return json({ ok: true, service: 'liyun-workbench', _gzc: 1 });
 
     if (action === 'login' || action === 'register') return await doLogin(s, body);
 
@@ -2236,7 +2286,8 @@ export async function onRequestPost(context) {
       /* serverNow：客户端拿它校正本地时钟偏差，学生看到的倒计时和办公室的钟是同一个 */
       const out = Object.assign({}, filterShared(shared, me));   // 拷一层：filterShared 对教务是原样返回，别把 owner 写进真数据
       out.owner = await ownerCard(s);
-      return json({ ok: true, profile: me, shared: out, personal, serverNow: Date.now(), ver: nextVer });
+      /* ==12.11== 这一包是全系统唯一的大响应（现在 ~900KB），必须压缩后再出网 */
+      return await jsonGz({ ok: true, profile: me, shared: out, personal, serverNow: Date.now(), ver: nextVer });
     }
 
     if (action === 'push') {
