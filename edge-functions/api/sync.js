@@ -1781,29 +1781,6 @@ export async function onRequestPost(context) {
       _gzc: 0,
       _rt: { gz: typeof CompressionStream, ungz: typeof DecompressionStream, blob: typeof Blob } });
 
-    /* 临时诊断（只读，不碰数据）：压缩到底成不成、失败原因是什么。
-       上线后确认没问题就删掉这一段。 */
-    if (action === 'gztest') {
-      const out = { ok: true };
-      try {
-        const str = JSON.stringify({ big: 'x'.repeat(20000), t: Date.now() });
-        const steps = {};
-        const tryStep = (k, f) => { try { const v = f(); steps[k] = v ? 'ok' : 'null'; return v; } catch(e){ steps[k] = String(e.message||e).slice(0,80); return null; } };
-        const r1 = tryStep('Response(str)', () => new Response(str));
-        const r2 = r1 ? tryStep('body', () => r1.body) : null;
-        const cs0 = tryStep('CompressionStream', () => new CompressionStream('gzip'));
-        if (r2 && cs0) tryStep('pipeThrough', () => r2.pipeThrough(cs0));
-        const t0 = Date.now();
-        const gz = await gzipB64(str);
-        out.steps = steps;
-        out.ms = Date.now() - t0;
-        out.ratio = Math.round(str.length / gz.length * 100) / 100;
-        out.head = gz.slice(0, 12);
-        out.back = (await gunzipB64(gz)) === str;
-      } catch (e) { out.ok = false; out.err = String((e && (e.stack || e.message)) || e).slice(0, 500); }
-      return json(out);
-    }
-
     if (action === 'login' || action === 'register') return await doLogin(s, body);
 
     const me = await verify(s, body.token);
