@@ -1768,7 +1768,11 @@ export async function onRequestPost(context) {
        不需要令牌、不碰数据，只是一声「在」。 */
     /* _gzc:1 = 「这个后端认得客户端压过的包」。客户端探活时拿到它才敢压请求，
        免得平台哪天砍掉 DecompressionStream，压上去的服务端解不开、连登录都废掉。 */
-    if (action === 'hello') return json({ ok: true, service: 'liyun-workbench', _gzc: 1 });
+    /* 能力探测：真的有没有这两条流，别写死 —— 写死过一次，客户端压了包、服务端解不开
+       （EdgeOne 的运行时不保证有 CompressionStream / DecompressionStream）。 */
+    if (action === 'hello') return json({ ok: true, service: 'liyun-workbench',
+      _gzc: (typeof CompressionStream !== 'undefined' && typeof DecompressionStream !== 'undefined') ? 1 : 0,
+      _rt: { gz: typeof CompressionStream, ungz: typeof DecompressionStream, blob: typeof Blob } });
 
     if (action === 'login' || action === 'register') return await doLogin(s, body);
 
