@@ -913,7 +913,21 @@ const /* v80：**学府门户登录门上线（用户 2026-10-20 定稿）** —
    ④ 公示文案 `Quant.block()` 改成「第 N 周班分 xxx（本周 11/23~11/29，周一 100 起）」。
    回归：board_quant_check 14 项（新增「跨周旧账不进本周班分」）、quant_att_check 13 项
    （08-01 那条不再算进本周：98，累计仍 96）、teacher_ro_check 39 项全绿。 */
-VERSION = 'v211'; /* VoxOS 11.11 同步包压缩（治「手机一直同步中」）：
+VERSION = 'v212'; /* VoxOS 11.12 大包改成「分批拉」—— 压缩走不通之后的正确解：
+   2026-12-11 主理人报「手机一直同步中」。查到 `pull` 全量响应 **928KB 明文出网**
+   （EdgeOne 只压静态资源，边缘函数响应原样透传），客户端单请求超时 20 秒，
+   手机弱网拉不完 → 超时→重试→再超时，永远转圈。
+   先试的应用层 gzip 在 EdgeOne 上**不可用**：CompressionStream / DecompressionStream
+   `typeof` 是 function，但真用起来抛 `TypeError: Param's Type Invalid`
+   （Blob().stream() 与 Response().body 两条路都试过）。所以 v211 的压缩只能弃用。
+   ✅ 现在：服务端把响应按 key 排序切成 ≤180KB 一批，返回 {shared, part, total, more}，
+   personal 只跟第一批、**ver 只在最后一批**；客户端 Sync.pull 循环取完再落版本戳，
+   中途失败不落戳（合并幂等，下一轮从头拉，不会把半包当已同步）。
+   效果：单次请求 180KB 量级，20 秒绰绰有余；数据再涨也只是多跑几批。
+   🔴 教训：`typeof` 有 ≠ 能用。能力探测必须做一次真实往返，别拿 typeof 当判据。
+   回归 test/pull_parts_check.mjs 11 项（分批体积 / key 不重不漏 / ver 只在末批 /
+   浏览器整链 pull 循环 + 再拉 unchanged）。 */
+ /* VoxOS 11.11 同步包压缩（治「手机一直同步中」）：
    2026-12-11 主理人报「手机上信息又没办法同步了」。实测链条：
      · 服务端活着（假 token 返 401，不是 EdgeOne 流量那种 403）
      · 学生/教务两条 pull 链路都通，数据也对（能拉到 36 人抽签）

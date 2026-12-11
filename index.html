@@ -19627,24 +19627,34 @@ const Sync = {
     let fresh = false;
     try {
       /* ==9.15== 带上本地已知的版本戳。服务端一轮比对就决定要不要给整包 */
-      /* 45 秒：全量包再大也要给弱网留够时间（压缩后 ~120KB，这条只是兜底） */
-      const j = await Auth.call('pull', { since: Store.get('_syncVer') || '' }, 0, { timeout: 45000 });
-      if (j.ver) Store.set('_syncVer', j.ver);
-      /* 云端这段时间没变：服务端只回了个人数据 + 时钟（几百字节）。
-         合一下就收工，不合并 shared、不重绘 —— 这才是省流量的关键。 */
-      if (j.unchanged){
-        const np = Store.mergeRemote(j.personal || {});
+      /* ==12.11== 分批拉：这一包现在是 ~928KB 明文，手机弱网一次拉不完会撞 20 秒超时，
+         表现为「一直同步中」（主理人 2026-12-11 报）。服务端已按 ≤180KB 切批，
+         这里循环取完；**版本戳只在最后一批落**，中途失败就当没拉过（合并幂等，下轮重来）。 */
+      let part = 0, n = 0, more = true, guard = 0;
+      while (more && guard++ < 40){
+        const j = await Auth.call('pull', {
+          since: part === 0 ? (Store.get('_syncVer') || '') : '',
+          part,
+        }, 0, { timeout: 45000 });
+        /* 云端这段时间没变：只回了个人数据 + 时钟（几百字节），合一下就收工 */
+        if (part === 0 && j.unchanged){
+          const np = Store.mergeRemote(j.personal || {});
+          if (j.profile) Auth._me = j.profile;
+          Store.set('_syncAt', Date.now());
+          this.status('已同步');
+          UI.staleBar(false);
+          if (np) App.refreshDots();
+          if (loud) UI.toast('已是最新');
+          return true;
+        }
+        n += Store.mergeRemote(j.shared || {});
+        if (part === 0) n += Store.mergeRemote(j.personal || {});
         if (j.profile) Auth._me = j.profile;
-        Store.set('_syncAt', Date.now());
-        this.status('已同步');
-        UI.staleBar(false);
-        if (np) App.refreshDots();
-        if (loud) UI.toast('已是最新');
-        return true;
+        more = !!j.more;                                  // 老服务端没有这个字段 → 一趟即完
+        if (!more && j.ver) Store.set('_syncVer', j.ver);
+        part++;
+        if (more) this.status('同步中 ' + Math.min(99, Math.round(part / (j.total || 1) * 100)) + '%');
       }
-      let n = Store.mergeRemote(j.shared || {});
-      n += Store.mergeRemote(j.personal || {});
-      if (j.profile) Auth._me = j.profile;
       Store.set('_syncAt', Date.now());
       this.status('已同步');
       UI.staleBar(false);

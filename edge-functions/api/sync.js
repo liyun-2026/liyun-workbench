@@ -2308,20 +2308,49 @@ export async function onRequestPost(context) {
       }
 
       const shared = (await s.get('org/data', { type: 'json' })) || {};
-      /* ==5.28== 惰性结算：跨日未核销的「待核」在首次读取时落成「缺卡」（见 settlePendingSigns） */
-      if (settlePendingSigns(shared, Date.now())) await s.setJSON('org/data', shared);
+      /* ==12.11== 分批拉取：这一包是全系统唯一的大响应（现在 ~928KB 明文）。
+         手机弱网下一次拉不完，撞上 20 秒超时 → 超时重试 → 界面永远「同步中」
+         （主理人 2026-12-11 报的问题，压缩在 EdgeOne 上不可用，只能拆包）。
+         按 key 排序切成 ≤180KB 一批，客户端 Sync.pull 循环取完才落版本戳；
+         中途断了只是白拉，不会把半包当成「已同步」。 */
+      const PART = 180 * 1024;
+      const part = Math.max(0, Math.min(99, parseInt(body.part || 0, 10) || 0));
+
+      /* 惰性结算只在第一批做（写盘动作，别每批都跑一遍） */
+      if (part === 0 && settlePendingSigns(shared, Date.now())) await s.setJSON('org/data', shared);
       /* 版本号：同一天沿用旧戳（否则每次 pull 都刷新，变成永远"有变化"）；
          跨日或初次访问才换新戳，保证惰性结算每天至少跑一回。 */
-      const nextVer = (ver && ver.v && ver.day === day) ? ver.v : stampVer();
-      if (!ver || ver.v !== nextVer || ver.day !== day) {
-        try { await s.setJSON('org/ver', { v: nextVer, day }); } catch(e){}
+      if (part === 0) {
+        const nextVer = (ver && ver.v && ver.day === day) ? ver.v : stampVer();
+        if (!ver || ver.v !== nextVer || ver.day !== day) {
+          try { await s.setJSON('org/ver', { v: nextVer, day }); } catch(e){}
+        }
       }
       const personal = (await s.get(`data/${me.id}`, { type: 'json' })) || {};
       /* serverNow：客户端拿它校正本地时钟偏差，学生看到的倒计时和办公室的钟是同一个 */
       const out = Object.assign({}, filterShared(shared, me));   // 拷一层：filterShared 对教务是原样返回，别把 owner 写进真数据
       out.owner = await ownerCard(s);
-      /* ==12.11== 这一包是全系统唯一的大响应（现在 ~900KB），必须压缩后再出网 */
-      return await jsonGz({ ok: true, profile: me, shared: out, personal, serverNow: Date.now(), ver: nextVer });
+
+      /* 按体积切批（key 排序保证两次请求切出来的是同一套批次） */
+      const keys = Object.keys(out).sort();
+      const batches = [];
+      let cur = {}, curN = 0;
+      for (const k of keys){
+        const sz = JSON.stringify({ [k]: out[k] }).length;
+        if (curN && curN + sz > PART) { batches.push(cur); cur = {}; curN = 0; }
+        cur[k] = out[k]; curN += sz;
+        if (curN >= PART) { batches.push(cur); cur = {}; curN = 0; }
+      }
+      if (Object.keys(cur).length) batches.push(cur);
+      if (!batches.length) batches.push({});
+      const total = batches.length;
+      if (part >= total) return json({ error: '分批越界', code: 'PART' }, 400);
+
+      const res = { ok: true, profile: me, shared: batches[part], serverNow: Date.now(),
+                    part, total, more: part < total - 1 };
+      if (part === 0) res.personal = personal;      // 个人数据只跟第一批回
+      if (part === total - 1) res.ver = (ver && ver.v) || '';   // 版本戳只在最后一批给
+      return json(res);
     }
 
     if (action === 'push') {
