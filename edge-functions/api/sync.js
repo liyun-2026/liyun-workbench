@@ -2291,6 +2291,10 @@ export async function onRequestPost(context) {
          按 key 排序切成 ≤180KB 一批，客户端 Sync.pull 循环取完才落版本戳；
          中途断了只是白拉，不会把半包当成「已同步」。 */
       const PART = 180 * 1024;
+      /* 🔴 兼容：没传 part 的是**还没刷新过的旧客户端**（缓存里的老 index.html）。
+         对它们必须回整包 —— 只给第一批的话，它们会拿着 51 个键当成「全同步完了」，
+         数据看起来对、其实缺了一大半，比慢更糟。新客户端每轮都带 part，走分批。 */
+      const wantParts = body.part !== undefined && body.part !== null && body.part !== '';
       const part = Math.max(0, Math.min(99, parseInt(body.part || 0, 10) || 0));
 
       /* 惰性结算只在第一批做（写盘动作，别每批都跑一遍） */
@@ -2307,6 +2311,12 @@ export async function onRequestPost(context) {
       /* serverNow：客户端拿它校正本地时钟偏差，学生看到的倒计时和办公室的钟是同一个 */
       const out = Object.assign({}, filterShared(shared, me));   // 拷一层：filterShared 对教务是原样返回，别把 owner 写进真数据
       out.owner = await ownerCard(s);
+
+      /* 旧客户端：照老样子回整包（内容与分批前一字不差，也带 ver / personal） */
+      if (!wantParts) {
+        return json({ ok: true, profile: me, shared: out, personal,
+                      serverNow: Date.now(), ver: (ver && ver.v) || '' });
+      }
 
       /* 按体积切批（key 排序保证两次请求切出来的是同一套批次） */
       const keys = Object.keys(out).sort();
