@@ -13,6 +13,7 @@ process.env.NO_PROXY='*';
 const BASE='https://liyun2026.top';
 const CHROME='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const USER=process.argv[2]||'kq05-19', PASS=process.argv[3]||'by611017';
+const AS_ADMIN = process.env.AS_ADMIN==='1';
 const OUT=process.argv[4]||'/Users/xielihui/Desktop/砺蕴教务系统/抽签卡-学生端预览.png';
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const jf=u=>fetch(u,{signal:AbortSignal.timeout(20000)});
@@ -40,19 +41,37 @@ try{
   const ld=c.once('Page.loadEventFired');
   await c.send('Page.navigate',{url:BASE+'/?nosw=1&preview=drawcard'});await ld;await sleep(2500);
 
+  const U = AS_ADMIN ? '谢一鸣' : USER, P = AS_ADMIN ? 'xym200627' : PASS;
   const login = await c.eval(`(async()=>{
     if(!Auth.mode) await Auth.probe();
-    document.getElementById('gUser').value=${JSON.stringify(USER)};
-    document.getElementById('gPass').value=${JSON.stringify(PASS)};
+    document.getElementById('gUser').value=${JSON.stringify(U)};
+    document.getElementById('gPass').value=${JSON.stringify(P)};
     await Auth.submit();
     await new Promise(r=>setTimeout(r,5000));
-    return { mode:Auth.mode, sid:Auth.studentId()||'', role:Auth.role()||'' };
+    return { mode:Auth.mode, sid:Auth.studentId()||'', role:Auth.role()||'', admin:${AS_ADMIN} };
   })()`);
   console.log('登录结果：', login);
-  if (!login.sid) throw new Error('没登上学生账号，先核对账号密码');
+  if (!login.sid && !AS_ADMIN) throw new Error('没登上学生账号，先核对账号密码');
+
+  /* AS=姓名 → 用一个已登录的学生会话冒充看某人的卡（只改内存里的身份函数，不动任何数据） */
+  const AS = (process.env.AS||'').trim();
+  if (AS){
+    const r2 = await c.eval(`(()=>{
+      const all = Store.list('students').filter(s=>!s._d);
+      const rec = all.find(s=>s.name===${JSON.stringify(AS)});
+      if(!rec) return {err:'系统里没有这个人（本地学生数 '+all.length+'）'};
+      Stu.rec = () => rec; Stu.sid = () => rec.id; Stu.clsId = () => rec.classId; Auth.name = () => rec.name;
+      return { id:rec.id, name:rec.name, cls:Util.clsName(rec.classId), no:rec.no };
+    })()`);
+    console.log('冒充身份：', r2);
+    if (r2.err) throw new Error(r2.err);
+  }
 
   const info = await c.eval(`(async()=>{
     try{ App.go('stuHome'); }catch(e){}
+    /* 教务会话没有学生页的导航权限 → 直接把页面点亮，只为了渲染这张卡 */
+    const pg=document.getElementById('page-stuHome');
+    if(pg){ document.querySelectorAll('.page').forEach(x=>x.classList.remove('on')); pg.classList.add('on'); }
     await new Promise(r=>setTimeout(r,900));
     /* REAL=1 用线上真实抽签记录；否则造一条假数据看版式（假数据只在本页内存里，不进 Store） */
     if (!${process.env.REAL?'true':'false'}) {

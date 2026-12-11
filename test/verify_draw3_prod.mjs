@@ -52,7 +52,7 @@ try{
   console.log('\n① 服务端 shared：', JSON.stringify(srv));
   ok('服务端有 edraw20261212', !!srv);
   ok('日期 2026-12-12', srv && srv.date==='2026-12-12', srv&&srv.date);
-  ok('35 人 / 35 条时间', srv && srv.nOrder===35 && srv.nTimes===35, srv&&`${srv.nOrder}/${srv.nTimes}`);
+  ok('36 人 / 36 条时间（张婧奕补末位）', srv && srv.nOrder===36 && srv.nTimes===36, srv&&`${srv.nOrder}/${srv.nTimes}`);
 
   /* ② 教务端抽签卡 */
   const adm = await c.eval(`(async()=>{
@@ -67,9 +67,9 @@ try{
   })()`);
   console.log('\n② 教务端抽签卡：', adm.stat);
   console.log('   首行', adm.first, '\n   末行', adm.last);
-  ok('抽签卡渲染 35 行', adm.n===35, String(adm.n));
+  ok('抽签卡渲染 36 行', adm.n===36, String(adm.n));
   ok('首行是 1 邓景月', /^1\s*邓景月/.test(adm.first), adm.first);
-  ok('末行是 35 刘恒搏 11:30', /^35\s*刘恒搏/.test(adm.last) && adm.last.includes('11:30'), adm.last);
+  ok('末行是 36 张婧奕 11:35', /^36\s*张婧奕/.test(adm.last) && adm.last.includes('11:35'), adm.last);
 
   /* ③ 学生端 Draw.mine：名单内 3 人命中、名单外 2 人返回 null */
   const stu = await c.eval(`(()=>{
@@ -83,8 +83,8 @@ try{
   console.log('\n③ 学生端命中：', JSON.stringify(stu, null, 1));
   ok('邓景月 = 第 1 位 08:40', stu.a.no===1 && stu.a.start==='08:40' && stu.a.prep==='08:25');
   ok('包君豪 = 第 19 位 10:10（班界正确）', stu.b.no===19 && stu.b.start==='10:10');
-  ok('刘恒搏 = 第 35 位 11:30', stu.c.no===35 && stu.c.start==='11:30');
-  ok('张婧奕（不考）不挂卡', !stu.x.no, JSON.stringify(stu.x));
+  ok('刘恒搏 = 第 35 位 11:30（仍是末位前一位）', stu.c.no===35 && stu.c.start==='11:30');
+  ok('张婧奕 = 第 36 位 11:35（已补末位）', stu.x.no===36 && stu.x.start==='11:35', JSON.stringify(stu.x));
   ok('侯雅茹（未排）不挂卡', !stu.y.no, JSON.stringify(stu.y));
 
   console.log(`\n────────────\n通过 ${pass} 项，失败 ${fail} 项`);

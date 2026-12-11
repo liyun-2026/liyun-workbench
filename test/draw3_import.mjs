@@ -4,6 +4,9 @@
  *   node test/draw3_import.mjs --go     ← 真写（推→等 6s→强制整包回读→没落地再推 ≤6 轮）
  *
  * 口径（照二模 edraw20261205 的形状，一字不差）：
+ * ⚠️ 2026-12-11 张婧奕已用 `draw3_add.mjs` 补到末位（第 36 位），记录现在是 36 人。
+ *    重跑本脚本的 --go 会把它覆盖回 35 人、把她挤掉 —— 除非确实要重导，否则别跑 --go。
+ *
  *   id `edraw20261212` · name …第三次模拟考试 · 抽签顺序 · date 2026-12-12 · 跨班一张总表 · 无 clsId
  *   order = 按序号排好的 studentId · times[sid] = {no, prep, start, end}
  */
