@@ -1774,6 +1774,22 @@ export async function onRequestPost(context) {
       _gzc: (typeof CompressionStream !== 'undefined' && typeof DecompressionStream !== 'undefined') ? 1 : 0,
       _rt: { gz: typeof CompressionStream, ungz: typeof DecompressionStream, blob: typeof Blob } });
 
+    /* 临时诊断（只读，不碰数据）：压缩到底成不成、失败原因是什么。
+       上线后确认没问题就删掉这一段。 */
+    if (action === 'gztest') {
+      const out = { ok: true };
+      try {
+        const str = JSON.stringify({ big: 'x'.repeat(20000), t: Date.now() });
+        const t0 = Date.now();
+        const gz = await gzipB64(str);
+        out.ms = Date.now() - t0;
+        out.ratio = Math.round(str.length / gz.length * 100) / 100;
+        out.head = gz.slice(0, 12);
+        out.back = (await gunzipB64(gz)) === str;
+      } catch (e) { out.ok = false; out.err = String((e && (e.stack || e.message)) || e).slice(0, 500); }
+      return json(out);
+    }
+
     if (action === 'login' || action === 'register') return await doLogin(s, body);
 
     const me = await verify(s, body.token);
