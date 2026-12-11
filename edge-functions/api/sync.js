@@ -288,14 +288,16 @@ function u8FromB64(b){
   for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
   return u;
 }
+/* ⚠️ 不要用 Blob([str]).stream()：EdgeOne 的运行时会抛 `TypeError: Param's Type Invalid`
+   （2026-12-11 gztest 实测）。改成 `new Response(str).body` 起流，这条是纯标准 ReadableStream。 */
 async function gzipB64(str){
   const cs = new CompressionStream('gzip');
-  const ab = await new Response(new Blob([str]).stream().pipeThrough(cs)).arrayBuffer();
+  const ab = await new Response(new Response(str).body.pipeThrough(cs)).arrayBuffer();
   return b64FromU8(new Uint8Array(ab));
 }
 async function gunzipB64(b64){
   const ds = new DecompressionStream('gzip');
-  const ab = await new Response(new Blob([u8FromB64(b64)]).stream().pipeThrough(ds)).arrayBuffer();
+  const ab = await new Response(new Response(u8FromB64(b64)).body.pipeThrough(ds)).arrayBuffer();
   return new TextDecoder().decode(ab);
 }
 /* 大响应走压缩；压不动（太小 / 压完反而更大）就退回明文。解开失败也不能让客户端拿不到数据。 */
@@ -1780,8 +1782,15 @@ export async function onRequestPost(context) {
       const out = { ok: true };
       try {
         const str = JSON.stringify({ big: 'x'.repeat(20000), t: Date.now() });
+        const steps = {};
+        const tryStep = (k, f) => { try { const v = f(); steps[k] = v ? 'ok' : 'null'; return v; } catch(e){ steps[k] = String(e.message||e).slice(0,80); return null; } };
+        const r1 = tryStep('Response(str)', () => new Response(str));
+        const r2 = r1 ? tryStep('body', () => r1.body) : null;
+        const cs0 = tryStep('CompressionStream', () => new CompressionStream('gzip'));
+        if (r2 && cs0) tryStep('pipeThrough', () => r2.pipeThrough(cs0));
         const t0 = Date.now();
         const gz = await gzipB64(str);
+        out.steps = steps;
         out.ms = Date.now() - t0;
         out.ratio = Math.round(str.length / gz.length * 100) / 100;
         out.head = gz.slice(0, 12);
