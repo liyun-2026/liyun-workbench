@@ -1773,7 +1773,12 @@ export async function onRequestPost(context) {
     /* 能力探测：真的有没有这两条流，别写死 —— 写死过一次，客户端压了包、服务端解不开
        （EdgeOne 的运行时不保证有 CompressionStream / DecompressionStream）。 */
     if (action === 'hello') return json({ ok: true, service: 'liyun-workbench',
-      _gzc: (typeof CompressionStream !== 'undefined' && typeof DecompressionStream !== 'undefined') ? 1 : 0,
+      /* ⚠️ 2026-12-11 实测：EdgeOne 的运行时里 CompressionStream / DecompressionStream
+         **typeof 是 'function'，但真用起来抛 `TypeError: Param's Type Invalid`**
+         （Blob().stream() 和 Response().body 两条路都试过），压缩往返根本不通。
+         所以这里必须报 0 —— 曾经按「存在」判成 1，客户端压了请求、服务端解不开，
+         大包推送会直接 400「请求格式不对」。宁可发大包，也不能把链路压死。 */
+      _gzc: 0,
       _rt: { gz: typeof CompressionStream, ungz: typeof DecompressionStream, blob: typeof Blob } });
 
     /* 临时诊断（只读，不碰数据）：压缩到底成不成、失败原因是什么。
