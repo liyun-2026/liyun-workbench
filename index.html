@@ -6680,6 +6680,15 @@ function isDemoEntity(o){
   return o.id === 'cls_demo' || o.id === 'stu_demo';
 }
 
+/* ==12.14== 「已离班」（不在册）：学员档案留着、账号照登，但不进任何名单。
+   判据是档案上的 offRoll 标记（只在 Store.list 里滤，listRaw 照样按 id 取得到本人）。
+   为什么不用删除：删了档案，学员账号登进来整站是空的，历史考勤/成绩也挂不住人；
+   为什么不用 sysProtected：那个是「巡检探针」语义，会把行挪到名册底部「系统保护」组，
+   而且账号被锁死（改密/停用全 403），学员真离班也还是要能管账号。 */
+function isOffRoll(o){
+  return !!(o && o.offRoll === true);
+}
+
 const Store = (() => {
   const NS  = 'bysdash:';
   const SEC = 'bysdash$secret:';
@@ -6733,7 +6742,10 @@ const Store = (() => {
     if (key === 'students'){
       /* 演示班里的学员也算演示数据，哪怕他自己没带标记 —— 演示班底下不该有「真人」 */
       const { deadCls } = demoIds();
-      return arr.filter(x => !isDemoEntity(x) && !deadCls.has(x.classId));
+      /* ==12.14== 已离班（offRoll）：人还在系统里、账号照登，但**不进任何名单** ——
+         名册 / 人数 / 考勤应到 / 量化 / 作业 / 成绩 / 看板一律不列。
+         走这一个口子就够了：全站列表都过 Store.list，按 id 取本人的那几处走 listRaw。 */
+      return arr.filter(x => !isDemoEntity(x) && !deadCls.has(x.classId) && !isOffRoll(x));
     }
     if (!DEMO_LINKED(key)) return arr;
     const { deadCls, deadStu } = demoIds();
@@ -17673,7 +17685,10 @@ const StuAcct = {
     return run;
   },
 
-  stuOf(u){ return Store.list('students').find(s => s.id === u.studentId); },
+  /* 具名取用：按 studentId 回查档案，必须走 listRaw ——
+     已离班（offRoll）的学员在 Store.list 里是看不见的，可账号页仍要显示他的班级，
+     否则这三行会变成「还没关联学员档案」，看着像账号坏了。 */
+  stuOf(u){ return Store.listRaw('students').find(s => s.id === u.studentId); },
 
   /* 改密码 / 停用 / 删除：首位教务 + 总教务能操作（后端 doUsers 也是这么判的），
      其余教务（含教务兼授课）看这张表是为了查和发给学员，按钮藏掉，
@@ -17733,8 +17748,9 @@ const StuAcct = {
           <span class="hint" style="display:inline;margin:0"> @${Util.esc(u.user)}</span>
           ${prot ? '<span class="chip sys-badge" style="pointer-events:none;margin-left:6px">系统保护</span>' : ''}
           <br><span class="hint" style="display:inline;margin:0">${
-            (stu ? (Util.esc(Util.clsName(stu.classId) || '') || '已关联学员') : '还没关联学员档案') +
-            (u.active ? '' : ' · 已停用')}</span>${fresh}</span>
+            (stu ? (Util.esc(Util.clsName(stu.classId) || '') || '已关联学员') : '还没关联学员档案')
+            + (stu && stu.offRoll ? ' · 已离班（不在名册）' : '')
+            + (u.active ? '' : ' · 已停用')}</span>${fresh}</span>
         ${acts}
       </div>`;
     }).join('') : `<div class="empty">还没有学生账号，${editable
