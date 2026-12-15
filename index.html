@@ -20262,12 +20262,14 @@ const StuHome = {
         const meRec = Stu.rec() || {};
         const nmMe = meRec.name || Auth.name() || '';
         const dStr = String(hit.sh.date || '').replace(/-/g, '.');
+        /* 卡面一行放不下全名「博艺2027届考前集训第三次模拟考试」→ 去掉前缀只留「第三次模拟考试」 */
+        const nmShort = nm.replace(/^博艺\s*\d+\s*届\s*考前集训\s*/, '') || nm;
         scBox.innerHTML = '<div class="sct">'
           + '<div class="sct-hd"><span>博艺教育 · 2027 届考前集训</span></div>'
           + '<div class="sct-bd">'
           + '<div class="sct-main">'
           + '<div class="sct-nm">' + Util.esc(nmMe) + '</div>'
-          + '<div class="sct-sub">' + Util.esc(Util.clsName(cid2)) + ' · ' + Util.esc(nm || '模拟考试') + '</div>'
+          + '<div class="sct-sub">' + Util.esc(Util.clsName(cid2)) + ' · ' + Util.esc(nmShort || '模拟考试') + '</div>'
           + '<div class="sct-score"><em>' + hit.t + '</em><small>/ ' + max + ' 分</small></div>'
           + '<div class="sct-bar"></div>'
           + '<div class="sct-ft"><span>' + Util.esc(dStr) + '</span>'
