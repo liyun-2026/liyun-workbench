@@ -21129,8 +21129,15 @@ const StuExam = {
     const box = document.getElementById('stuDraw');
     const sid = Stu.sid();
     if (box){
-      const ds = Store.list('exam_draws', (a,b) => (a.at||0) < (b.at||0) ? 1 : -1)
-                      .filter(x => x && Array.isArray(x.ids) && x.ids.indexOf(sid) >= 0);
+      /* ==12.15== 只显示最新一场抽签（按日期倒序再按 at）：
+         二模 12-05 和三模 12-12 两场都列会让学生分不清哪个是本次的。 */
+      const ds = Store.list('exam_draws', (a,b) => {
+                      const da = String(a.date||''), db = String(b.date||'');
+                      if (da !== db) return da < db ? 1 : -1;
+                      return (a.at||0) < (b.at||0) ? 1 : -1;
+                    })
+                    .filter(x => x && Array.isArray(x.ids) && x.ids.indexOf(sid) >= 0)
+                    .slice(0, 1);
       box.innerHTML = ds.length ? ds.map(d => {
         const order = Draw.list(d);
         const idx = order.indexOf(sid) + 1;
