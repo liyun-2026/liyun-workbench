@@ -13,6 +13,7 @@ const BASE = 'https://liyun2026.top';
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const USER = process.argv[2] || 'kq05-19', PASS = process.argv[3] || 'by611017';
 const OUT = process.argv[4] || '/tmp/stucard.png';
+const VW = +(process.env.VW || 390), VH = +(process.env.VH || 1600);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const jf = u => fetch(u, { signal: AbortSignal.timeout(20000) });
 async function waitFor(fn, t = 60) { for (let i = 0; i < t; i++) { try { const v = await fn(); if (v) return v; } catch { } await sleep(500); } throw new Error('no chrome'); }
@@ -34,7 +35,7 @@ try {
   const t = await waitFor(async () => { const l = await (await jf('http://127.0.0.1:5581/json/list')).json(); return l.find(x => x.type === 'page' && x.webSocketDebuggerUrl); });
   const c = await Cdp.conn(t.webSocketDebuggerUrl);
   await c.send('Runtime.enable'); await c.send('Page.enable');
-  await c.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await c.send('Emulation.setDeviceMetricsOverride', { width: VW, height: VH, deviceScaleFactor: 2, mobile: VW < 700 });
   const ld = c.once('Page.loadEventFired');
   await c.send('Page.navigate', { url: BASE + '/?nosw=1' }); await ld; await sleep(2500);
 
@@ -65,7 +66,7 @@ try {
   if (!info.w) throw new Error('学生端没有成绩卡（这场没分？）');
 
   /* 视口高度撑到 1600 再截：captureBeyondViewport 在移动模拟下会把视口外渲染成空白 */
-  await c.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 1600, deviceScaleFactor: 2, mobile: true });
+  await c.send('Emulation.setDeviceMetricsOverride', { width: VW, height: VH, deviceScaleFactor: 2, mobile: VW < 700 });
   await sleep(700);
   /* 改视口后设备门（.gate/.mask）可能又弹回来 → 再收一次 */
   await c.eval(`document.querySelectorAll('.mask,.modal,.gate,.picker,#devGate').forEach(e=>{e.classList.remove('on');e.style.display='none';});`);
