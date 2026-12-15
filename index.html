@@ -4325,6 +4325,35 @@ body.no-edit .nt-k, body.no-edit .nt-ck{cursor:default}
   .dk-card{margin-left:0}
   .dk-name{font-size:40px}
 }
+
+/* ── 学生端「我的成绩」卡 · 纪念版（==12.15== 墨金票根）──
+   主理人 2026-12-15 在 A/B/C 三版里选「B+C 合并」，并明确不要圆形印章与「结营纪念」字样。
+   墨底金线（C 的证书框）+ 右侧撕线票根（B 的票根，竖排「考前 三模」+ 抽签序号 No.xx）。
+   No. 取该场 exam_draws 里本人的抽签序号，没抽签记录就不显示 No.。 */
+.sct{position:relative;max-width:440px;border-radius:14px;overflow:hidden;background:#1E1D19;color:#E4D2AC;
+  box-shadow:inset 0 0 0 1px rgba(201,171,124,.30)}
+.sct::after{content:"";position:absolute;inset:4px;border-radius:11px;border:1px solid rgba(201,171,124,.16);pointer-events:none}
+.sct-hd{display:flex;justify-content:center;align-items:center;padding:10px 14px;background:#16150F;
+  border-bottom:1px solid rgba(201,171,124,.22);font-family:var(--serif);font-size:10.5px;letter-spacing:.24em;color:#9E8A62}
+.sct-bd{display:flex}
+.sct-main{flex:1;padding:15px 14px 13px;min-width:0}
+.sct-nm{font-family:var(--serif);font-size:clamp(22px,7.4vw,27px);letter-spacing:.12em;line-height:1.08;color:#F0E3C6}
+.sct-sub{margin-top:6px;font-size:11px;letter-spacing:.12em;color:#9E8A62;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sct-score{display:flex;align-items:baseline;gap:6px;margin-top:12px}
+.sct-score em{font-style:normal;font-family:var(--serif);font-size:clamp(46px,15vw,58px);line-height:.84;
+  font-weight:600;color:#E8C989;letter-spacing:-.01em}
+.sct-score small{font-size:11.5px;color:#9E8A62}
+.sct-bar{height:1px;margin:14px 0 10px;background:linear-gradient(90deg,rgba(201,171,124,.55),rgba(201,171,124,.06))}
+.sct-ft{display:flex;justify-content:space-between;align-items:center;font-size:10.5px;letter-spacing:.10em;color:#9E8A62}
+.sct-btn{background:transparent;border:0;padding:0;font-family:inherit;font-size:10.5px;letter-spacing:.10em;color:#C9AB7C;cursor:pointer}
+.sct-stub{width:56px;flex:none;border-left:1px dashed rgba(201,171,124,.42);position:relative;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:12px 0}
+.sct-stub::before,.sct-stub::after{content:"";position:absolute;left:-8px;width:15px;height:15px;border-radius:50%;background:var(--card,#fff)}
+.sct-stub::before{top:-8px}
+.sct-stub::after{bottom:-8px}
+.sct-v{writing-mode:vertical-rl;font-family:var(--serif);font-size:13px;letter-spacing:.36em;color:#C25650}
+.sct-no{font-size:9.5px;letter-spacing:.08em;color:#9E8A62;font-variant-numeric:tabular-nums}
+@media (max-width:360px){.sct-stub{width:48px}.sct-main{padding:13px 12px 11px}}
 </style>
 </head>
 <body>
@@ -20222,17 +20251,31 @@ const StuHome = {
         const tier = (hit.sh.mode === 'total') ? null : EXAM.tierOf(hit.t, max);
         /* 印章内容跟场次名走：第一次/一模 → 考前一模，第二次 → 考前二模，其余 → 已发布 */
         const nm = String(hit.sh.name || '');
+        /* ==12.15== 票根竖排的字跟场次名走：一模 / 二模 / 三模，其余一律「模考」 */
         const mm = /(一模|第一次)/.test(nm) ? '一模'
-          : (/(二模|第二次)/.test(nm) ? '二模' : '');
-        const seal = mm ? '<i>考前</i><i>' + mm + '</i>' : '<i>已发布</i>';
-        scBox.innerHTML = '<div class="sc-cap">博艺教育 · 模考成绩</div>'
-          + '<div class="sc-ttl">' + Util.esc(hit.sh.name || '模考') + '</div>'
-          + '<div class="sc-row"><b class="sc-num">' + hit.t + '</b>'
-          + '<span class="sc-of">/ ' + max + ' 分</span>'
-          + '<span class="sc-seal">' + seal + '</span></div>'
-          + '<div class="sc-bar"></div>'
-          + '<div class="sc-foot">' + (tier ? '<span>' + tier.name + ' · ' + tier.desc + '</span>' : '')
-          + '<button class="sc-btn" onclick="App.go(\'stuExam\')">查看我的成绩 →</button></div>';
+          : (/(二模|第二次)/.test(nm) ? '二模'
+          : (/(三模|第三次)/.test(nm) ? '三模' : '模考'));
+        /* ==12.15== 纪念版（墨金票根）整块换壳；取数（场次 / 总分 / 满分 / 等级）一字不动，
+           只是 tier 不再进卡（原卡那行等级本来只给三科齐全的场次，二模起只录总分，从未显示过）。 */
+        const dw = Store.list('exam_draws').find(x => x && !x._d && x.date === hit.sh.date);
+        const dno = dw ? (Draw.slot(dw, sid2) || {}).no : 0;
+        const meRec = Stu.rec() || {};
+        const nmMe = meRec.name || Auth.name() || '';
+        const dStr = String(hit.sh.date || '').replace(/-/g, '.');
+        scBox.innerHTML = '<div class="sct">'
+          + '<div class="sct-hd"><span>博艺教育 · 2027 届考前集训</span></div>'
+          + '<div class="sct-bd">'
+          + '<div class="sct-main">'
+          + '<div class="sct-nm">' + Util.esc(nmMe) + '</div>'
+          + '<div class="sct-sub">' + Util.esc(Util.clsName(cid2)) + ' · ' + Util.esc(nm || '模拟考试') + '</div>'
+          + '<div class="sct-score"><em>' + hit.t + '</em><small>/ ' + max + ' 分</small></div>'
+          + '<div class="sct-bar"></div>'
+          + '<div class="sct-ft"><span>' + Util.esc(dStr) + '</span>'
+          + '<button class="sct-btn" onclick="App.go(\'stuExam\')">查看我的成绩 →</button></div>'
+          + '</div>'
+          + '<div class="sct-stub"><div class="sct-v">考前 ' + mm + '</div>'
+          + (dno ? '<div class="sct-no">No.' + String(dno).padStart(2, '0') + '</div>' : '')
+          + '</div></div></div>';
       }
     }
 
