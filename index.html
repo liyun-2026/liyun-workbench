@@ -20283,7 +20283,7 @@ const Grad2027 = {
     const sub = document.getElementById('stuSub');
     if (!sub || !sub.parentNode) return;
     const w = this.who();
-    if (!w.name) return;
+    if (!w.name || !w.cls) return;   /* 档案还没同步到（班级空）→ 等下一次刷新再挂 */
     const wrap = document.createElement('div');
     wrap.id = 'gradRibbon'; wrap.className = 'gxb-wrap';
     wrap.innerHTML = '<div class="gxb-ribbon" role="button" tabindex="0">'
@@ -20312,7 +20312,7 @@ const Grad2027 = {
   openLetter(){
     if (document.getElementById('gradLetter')) return;
     const w = this.who();
-    if (!w.name) return;
+    if (!w.name || !w.cls) return;   /* 等档案/班级到手再弹，免得卡面缺班级与抽签号 */
     const d = document.createElement('div');
     d.id = 'gradLetter'; d.className = 'gxa-ov';
     d.innerHTML = '<div class="gxa-fr">'
