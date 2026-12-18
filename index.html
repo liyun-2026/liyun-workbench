@@ -4354,6 +4354,61 @@ body.no-edit .nt-k, body.no-edit .nt-ck{cursor:default}
 .sct-v{writing-mode:vertical-rl;font-family:var(--serif);font-size:13px;letter-spacing:.36em;color:#C25650}
 .sct-no{font-size:9.5px;letter-spacing:.08em;color:#9E8A62;font-variant-numeric:tabular-nums}
 @media (max-width:360px){.sct-stub{width:48px}.sct-main{padding:13px 12px 11px}}
+/* ── 结业日（2026-12-18 ~ 12-20，2027 届）学生端小惊喜 ──
+   主理人 2026-12-18：「三版都要，但是不显示成绩」→ 三处都不出现任何分数（只留姓名/班级/抽签号）。
+   A .gxa-* 全屏结业纪念封（每设备一次）· B .gxb-* 首页金带 + 金屑 · C .gxc-* 结业纪念卡（点金带打开，可截图保存）。
+   墨金票根同源配色：#1E1D19 / #C9AB7C / #E8C989 / #F0E3C6 / #C25650；旧版块一字不动。 */
+.gxa-ov{position:fixed;inset:0;z-index:99990;background:#12110D;display:flex;align-items:center;justify-content:center;padding:26px 22px;box-sizing:border-box;animation:gxa-in .45s ease both}
+.gxa-ov::before{content:"";position:absolute;inset:0;background:radial-gradient(120% 55% at 50% 12%,rgba(201,171,124,.16),transparent 62%);pointer-events:none}
+@keyframes gxa-in{from{opacity:0}to{opacity:1}}
+.gxa-fr{position:relative;width:100%;max-width:344px;border:1px solid rgba(201,171,124,.55);padding:34px 24px 26px;text-align:center;color:#E4D2AC;box-sizing:border-box}
+.gxa-fr::before{content:"";position:absolute;inset:5px;border:1px solid rgba(201,171,124,.18);pointer-events:none}
+.gxa-eyebrow{font-size:10px;letter-spacing:.34em;color:#9E8A62}
+.gxa-date{font-family:var(--serif,"Noto Serif SC","Songti SC","STSong",serif);font-size:12px;letter-spacing:.22em;color:#C9AB7C;margin-top:8px}
+.gxa-orn{display:flex;align-items:center;justify-content:center;gap:10px;margin:20px 0 14px;color:#C9AB7C}
+.gxa-orn i{display:block;width:52px;height:1px;background:linear-gradient(90deg,transparent,rgba(201,171,124,.7))}
+.gxa-orn i:last-child{background:linear-gradient(90deg,rgba(201,171,124,.7),transparent)}
+.gxa-orn b{font-size:11px;letter-spacing:.3em;font-weight:400}
+.gxa-name{font-family:var(--serif,"Noto Serif SC","Songti SC","STSong",serif);font-size:42px;letter-spacing:.14em;line-height:1.05;color:#F0E3C6;text-indent:.14em}
+.gxa-cls{margin-top:10px;font-size:11.5px;letter-spacing:.16em;color:#9E8A62;min-height:1em}
+.gxa-hr{height:1px;margin:24px 0 20px;background:linear-gradient(90deg,transparent,rgba(201,171,124,.45),transparent)}
+.gxa-wish{font-family:var(--serif,"Noto Serif SC","Songti SC","STSong",serif);font-size:15px;line-height:1.9;letter-spacing:.08em;color:#E8D9B8}
+.gxa-wish small{display:block;margin-top:6px;font-size:11.5px;letter-spacing:.14em;color:#9E8A62;font-family:system-ui,-apple-system,"PingFang SC",sans-serif}
+.gxa-btn{margin-top:26px;width:100%;height:44px;border:1px solid rgba(201,171,124,.65);background:transparent;color:#E8C989;font-family:var(--serif,"Noto Serif SC","Songti SC","STSong",serif);font-size:13px;letter-spacing:.22em;cursor:pointer}
+.gxa-foot{margin-top:16px;font-size:9.5px;letter-spacing:.28em;color:#6E6147}
+
+.gxb-wrap{display:block;width:100%;grid-column:1/-1;margin:0 0 6px}
+.gxb-ribbon{position:relative;display:block;width:100%;box-sizing:border-box;border-radius:14px;overflow:hidden;background:linear-gradient(135deg,#1E1D19,#2A2519 58%,#1E1D19);border:1px solid rgba(201,171,124,.4);padding:15px 16px 14px;color:#E4D2AC;cursor:pointer}
+.gxb-ribbon::after{content:"";position:absolute;inset:4px;border:1px solid rgba(201,171,124,.16);border-radius:10px;pointer-events:none}
+.gxb-eyebrow{font-size:9.5px;letter-spacing:.3em;color:#9E8A62}
+.gxb-main{font-family:var(--serif,"Noto Serif SC","Songti SC","STSong",serif);font-size:21px;letter-spacing:.1em;color:#F0E3C6;margin-top:7px;line-height:1.25}
+.gxb-main b{color:#E8C989;font-weight:600}
+.gxb-sub{margin-top:6px;font-size:10.5px;letter-spacing:.06em;line-height:1.6;color:#9E8A62}
+.gxb-go{position:absolute;right:14px;bottom:13px;font-size:10.5px;letter-spacing:.1em;color:#C9AB7C;white-space:nowrap}
+.gxf-host{position:fixed;inset:0;z-index:99980;pointer-events:none;overflow:hidden}
+.gxf{position:absolute;top:-14px;border-radius:1px;opacity:0;animation-name:gxf-fall;animation-timing-function:linear;animation-fill-mode:both}
+@keyframes gxf-fall{0%{transform:translateY(0) rotate(0);opacity:0}8%{opacity:.95}100%{transform:translateY(110vh) rotate(540deg);opacity:0}}
+
+.gxc-mask{position:fixed;inset:0;z-index:99985;background:rgba(22,21,15,.86);display:flex;flex-direction:column;align-items:center;justify-content:center;padding:22px 20px;box-sizing:border-box;animation:gxc-in .4s ease both}
+@keyframes gxc-in{from{opacity:0}to{opacity:1}}
+.gxc-card{position:relative;width:100%;max-width:330px;background:#F4EEDF;color:#26241f;box-sizing:border-box;padding:30px 26px 24px;text-align:center;border-radius:8px;box-shadow:0 18px 50px rgba(0,0,0,.5)}
+.gxc-card::before{content:"";position:absolute;inset:7px;border:1px solid rgba(201,171,124,.75);border-radius:4px;pointer-events:none}
+.gxc-card::after{content:"";position:absolute;inset:11px;border:1px dashed rgba(201,171,124,.4);border-radius:2px;pointer-events:none}
+.gxc-hd{font-size:9.5px;letter-spacing:.3em;color:#8A7A5A;margin-top:2px}
+.gxc-title{font-family:var(--serif,"Noto Serif SC","Songti SC","STSong",serif);font-size:25px;letter-spacing:.3em;color:#1E1D19;margin-top:16px;text-indent:.3em}
+.gxc-for{font-size:10.5px;letter-spacing:.24em;color:#8A7A5A;margin-top:22px}
+.gxc-name{font-family:var(--serif,"Noto Serif SC","Songti SC","STSong",serif);font-size:36px;letter-spacing:.12em;color:#1E1D19;margin-top:11px;text-indent:.12em}
+.gxc-ul{width:96px;height:1px;margin:14px auto 0;background:rgba(194,86,80,.55)}
+.gxc-txt{font-family:var(--serif,"Noto Serif SC","Songti SC","STSong",serif);font-size:12.5px;line-height:2;letter-spacing:.06em;color:#4A4438;margin-top:12px}
+.gxc-meta{display:flex;justify-content:center;gap:14px;margin-top:16px;font-size:10.5px;letter-spacing:.08em;color:#8A7A5A;min-height:1em}
+.gxc-bot{display:flex;justify-content:space-between;align-items:flex-end;margin-top:24px}
+.gxc-date{font-family:var(--serif,"Noto Serif SC","Songti SC","STSong",serif);font-size:11.5px;letter-spacing:.12em;color:#4A4438;text-align:left}
+.gxc-seal{width:38px;height:38px;border:1.5px solid rgba(194,86,80,.75);border-radius:4px;display:flex;align-items:center;justify-content:center;font-family:var(--serif,"Noto Serif SC","Songti SC","STSong",serif);font-size:16px;color:#C25650;line-height:1.05;writing-mode:vertical-rl;padding:2px 0;box-sizing:border-box}
+.gxc-save{margin-top:18px;border:1px solid rgba(201,171,124,.7);background:transparent;color:#E8C989;font-size:12px;letter-spacing:.2em;padding:10px 26px;border-radius:999px;cursor:pointer}
+@media (max-width:1099.98px) and ((hover:none) or (pointer:coarse)){
+  #page-stuHome.on > .gxb-wrap{order:2}
+  #page-stuHome.on #gradRibbon{margin:0 0 6px}
+}
 </style>
 </head>
 <body>
@@ -20189,6 +20244,119 @@ const StuDev = {
 };
 
 
+/* ══════════ 结业日（2026-12-18 ~ 12-20，2027 届）学生端小惊喜 ══════════
+   主理人 2026-12-18：「今天是27届学生结业的时间，给学生做些小巧思和惊喜」→ 三版都要，不显示成绩。
+   A 全屏结业纪念封（每设备一次）· B 首页金带 + 金屑（金屑每设备一次）· C 结业纪念卡（点金带打开，可截图保存）。
+   只给学生（Auth.role()==='student'）；窗外出什么都不显示；不读不写任何成绩数据。 */
+const Grad2027 = {
+  FROM: '2026-12-18', TO: '2026-12-20',
+  seen(k){ try{ return localStorage.getItem(k) === '1'; }catch(e){ return false; } },
+  mark(k){ try{ localStorage.setItem(k, '1'); }catch(e){} },
+  on(){
+    if (Auth.role() !== 'student') return false;
+    const d = Util.today();
+    return d >= this.FROM && d <= this.TO;
+  },
+  no(){
+    try{
+      const sid = Stu.sid();
+      const d = Store.list('exam_draws', (a,b) => String(a.date||'') < String(b.date||'') ? 1 : -1)
+        .find(x => x && Array.isArray(x.ids) && x.ids.indexOf(sid) >= 0);
+      const s = d ? Draw.slot(d, sid) : null;
+      return (s && s.no) || 0;
+    }catch(e){ return 0; }
+  },
+  who(){
+    let r = {}; try{ r = Stu.rec() || {}; }catch(e){}
+    let cls = ''; try{ cls = Util.clsName(Stu.clsId()) || ''; }catch(e){}
+    return { name: r.name || Auth.name() || '', cls, no: this.no() };
+  },
+  onHome(){
+    try{
+      if (!this.on()) return;
+      this.ribbon();
+      if (!this.seen('grad2027_letter') && !document.getElementById('gradLetter')) this.openLetter();
+    }catch(e){}
+  },
+  ribbon(){
+    if (document.getElementById('gradRibbon')) return;
+    const sub = document.getElementById('stuSub');
+    if (!sub || !sub.parentNode) return;
+    const w = this.who();
+    if (!w.name) return;
+    const wrap = document.createElement('div');
+    wrap.id = 'gradRibbon'; wrap.className = 'gxb-wrap';
+    wrap.innerHTML = '<div class="gxb-ribbon" role="button" tabindex="0">'
+      + '<div class="gxb-eyebrow">2026.12.18 · 结业日</div>'
+      + '<div class="gxb-main">' + Util.esc(w.name) + '，<b>结业快乐</b></div>'
+      + '<div class="gxb-sub">博艺 2027 届考前集训 · 今天是集训的最后一天</div>'
+      + '<div class="gxb-go">收下纪念卡 ›</div>'
+      + '</div>';
+    sub.insertAdjacentElement('afterend', wrap);
+    wrap.querySelector('.gxb-ribbon').addEventListener('click', () => this.openCard());
+    if (!this.seen('grad2027_fleck')){ this.mark('grad2027_fleck'); this.flecks(); }
+  },
+  flecks(){
+    const host = document.createElement('div');
+    host.id = 'gradFlecks'; host.className = 'gxf-host';
+    let h = '';
+    for (let i = 0; i < 24; i++){
+      const left = (i * 37 + 11) % 100, delay = ((i * 9) % 26) / 10, dur = 2.6 + ((i * 7) % 10) / 10;
+      const c = ['#E8C989','#C9AB7C','#F0E3C6','#B08A4F'][i % 4];
+      h += '<span class="gxf" style="left:' + left + '%;background:' + c + ';animation-delay:' + delay + 's;animation-duration:' + dur + 's;width:' + (4 + (i % 3) * 2) + 'px;height:' + (7 + (i % 3) * 3) + 'px"></span>';
+    }
+    host.innerHTML = h;
+    document.body.appendChild(host);
+    setTimeout(() => { try{ host.remove(); }catch(e){} }, 5200);
+  },
+  openLetter(){
+    if (document.getElementById('gradLetter')) return;
+    const w = this.who();
+    if (!w.name) return;
+    const d = document.createElement('div');
+    d.id = 'gradLetter'; d.className = 'gxa-ov';
+    d.innerHTML = '<div class="gxa-fr">'
+      + '<div class="gxa-eyebrow">博艺教育 · 2027 届考前集训</div>'
+      + '<div class="gxa-date">2026.12.18 · 结业日</div>'
+      + '<div class="gxa-orn"><i></i><b>结 业</b><i></i></div>'
+      + '<div class="gxa-name">' + Util.esc(w.name) + '</div>'
+      + '<div class="gxa-cls">' + Util.esc(w.cls) + (w.cls && w.no ? ' · ' : '') + (w.no ? '抽签第 ' + w.no + ' 位' : '') + '</div>'
+      + '<div class="gxa-hr"></div>'
+      + '<div class="gxa-wish">愿你把熬过的夜，都变成考场上的光。<small>—— 结业快乐，前程似锦</small></div>'
+      + '<button class="gxa-btn" type="button">收下，继续出发</button>'
+      + '<div class="gxa-foot">博艺 · 砺蕴教务</div>'
+      + '</div>';
+    document.body.appendChild(d);
+    const close = () => { this.mark('grad2027_letter'); try{ d.remove(); }catch(e){} };
+    d.querySelector('.gxa-btn').addEventListener('click', close);
+  },
+  openCard(){
+    if (document.getElementById('gradCardMask')) return;
+    const w = this.who();
+    if (!w.name) return;
+    const d = document.createElement('div');
+    d.id = 'gradCardMask'; d.className = 'gxc-mask';
+    d.innerHTML = '<div class="gxc-card">'
+      + '<div class="gxc-hd">博艺教育 · 砺蕴教务</div>'
+      + '<div class="gxc-title">结业纪念</div>'
+      + '<div class="gxc-for">兹 证 明</div>'
+      + '<div class="gxc-name">' + Util.esc(w.name) + '</div>'
+      + '<div class="gxc-ul"></div>'
+      + '<div class="gxc-txt">同学于 2026 年圆满完成博艺<br>2027 届考前集训全部课程，<br>准予结业。</div>'
+      + '<div class="gxc-meta">' + (w.cls ? '<span>' + Util.esc(w.cls) + '</span>' : '') + (w.no ? '<span>抽签 No.' + w.no + '</span>' : '') + '</div>'
+      + '<div class="gxc-bot"><div class="gxc-date">2026 年 12 月 18 日</div><div class="gxc-seal">砺蕴</div></div>'
+      + '</div>'
+      + '<button class="gxc-save" type="button">保存纪念卡</button>';
+    document.body.appendChild(d);
+    const close = () => { try{ d.remove(); }catch(e){} };
+    d.addEventListener('click', e => { if (e.target === d) close(); });
+    d.querySelector('.gxc-save').addEventListener('click', () => {
+      try{ UI.toast('截图或长按即可保存这张纪念卡'); }catch(e){}
+      close();
+    });
+  }
+};
+
 /* ══════════ 学生端：今日（首屏） ══════════ */
 const StuHome = {
   render(){
@@ -20196,6 +20364,9 @@ const StuHome = {
     const sub = document.getElementById('stuSub');
     if (sub) sub.textContent = Util.today() + ' · ' + Auth.name() +
       (r ? ' · ' + Util.clsName(r.classId) : ' · 还没有关联到学员档案');
+
+    /* 结业日小惊喜（2026-12-18 ~ 12-20）：金带 + 纪念封，只给学生 */
+    try{ Grad2027.onHome(); }catch(e){}
 
     /* ── 打卡卡 ── */
     const box = document.getElementById('stuHomeSign');
