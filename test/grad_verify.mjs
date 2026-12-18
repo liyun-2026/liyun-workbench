@@ -75,6 +75,7 @@ try {
   ck(s1.ribbon, 'B 首页金带出现');
   ck(/刘恒搏/.test(s1.ribbonTxt) && /结业快乐/.test(s1.ribbonTxt), '金带文案正确');
   ck(!/224|300|三模|成绩|分数/.test(s1.ribbonTxt), '金带不出现成绩');
+  ck(!/抽签|No\.|35/.test(s1.letterTxt + ' ' + s1.ribbonTxt), '纪念封/金带不出现抽签顺序');
   ck(s1.fleckFlag === '1', '金屑已触发（每设备一次）');
 
   const shot = async (c, out) => { const s = await c.send('Page.captureScreenshot', { format: 'png' }); await writeFile(out, Buffer.from(s.data, 'base64')); console.log('  出图：' + out); };
@@ -106,12 +107,16 @@ try {
     document.querySelector('.gxb-ribbon').click();
     await new Promise(r=>setTimeout(r,500));
     const M=document.getElementById('gradCardMask');
-    return { card:!!M, cardTxt:M?M.innerText.replace(/\\s+/g,' ').trim():'' };
+    const im=M?M.querySelector('.gxc-logo'):null;
+    return { card:!!M, cardTxt:M?M.innerText.replace(/\\s+/g,' ').trim():'',
+             logo:im?{ok:im.complete&&im.naturalWidth>0,nw:im.naturalWidth,nh:im.naturalHeight,src:im.getAttribute('src'),h:Math.round(im.getBoundingClientRect().height)}:null };
   })()`);
   console.log('  纪念卡：', s4.cardTxt);
   ck(s4.card, 'C 结业纪念卡弹出');
   ck(/刘恒搏/.test(s4.cardTxt) && /结业纪念/.test(s4.cardTxt) && /2026 年 12 月 18 日/.test(s4.cardTxt), '纪念卡含 姓名/标题/日期');
   ck(!/224|300|三模|成绩|分数/.test(s4.cardTxt), '纪念卡不出现成绩');
+  ck(!/抽签|No\.|35/.test(s4.cardTxt), '纪念卡不出现抽签顺序');
+  ck(!!(s4.logo && s4.logo.ok && s4.logo.h === 30), '纪念卡右下角博艺+砺蕴 logo 已加载（高 30px）', JSON.stringify(s4.logo));
   await shot(st.c, '/tmp/grad_v_card.png');
   const s5 = await st.c.eval(`(async()=>{
     document.querySelector('.gxc-save').click();
