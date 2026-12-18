@@ -91,15 +91,15 @@ const NIGHT = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
   .card::before{content:"";position:absolute;inset:36px;border:1px solid rgba(226,194,127,.5);pointer-events:none}
   .card::after{content:"";position:absolute;inset:46px;border:1px solid rgba(226,194,127,.16);pointer-events:none}
   .top{width:100%;display:flex;justify-content:space-between;align-items:center;font-size:20px;letter-spacing:.28em;color:#9FB2CF;line-height:24px;padding:0 26px}
-  .orn{margin-top:74px;display:flex;align-items:center;gap:22px;color:#E2C27F;height:30px}
+  .orn{margin-top:106px;display:flex;align-items:center;gap:22px;color:#E2C27F;height:30px}
   .orn i{display:block;width:88px;height:1px;background:linear-gradient(90deg,transparent,rgba(226,194,127,.75))}
   .orn i:last-child{background:linear-gradient(90deg,rgba(226,194,127,.75),transparent)}
   .orn b{font-family:${SERIF};font-size:23px;letter-spacing:.44em;text-indent:.44em;font-weight:400;line-height:30px}
-  h1{margin-top:34px;font-family:${SERIF};font-size:98px;line-height:128px;font-weight:600;letter-spacing:.07em;text-align:center;color:#F4EAD3;white-space:nowrap}
+  h1{margin-top:44px;font-family:${SERIF};font-size:98px;line-height:128px;font-weight:600;letter-spacing:.07em;text-align:center;color:#F4EAD3;white-space:nowrap}
   h1 em{font-style:normal;color:#E9C98D}
-  .rule{width:120px;height:1px;margin:42px 0 40px;background:linear-gradient(90deg,transparent,#E2C27F,transparent)}
-  .body{font-family:${SERIF};font-size:33px;line-height:60px;letter-spacing:.05em;color:#CBD8EA;text-align:center}
-  .open{margin-top:52px;display:flex;align-items:center;gap:30px;padding:24px 34px;background:rgba(255,255,255,.06);border:1px solid rgba(226,194,127,.4);border-radius:16px}
+  .rule{width:120px;height:1px;margin:56px 0 52px;background:linear-gradient(90deg,transparent,#E2C27F,transparent)}
+  .body{font-family:${SERIF};font-size:34px;line-height:64px;letter-spacing:.05em;color:#CBD8EA;text-align:center}
+  .open{margin-top:96px;display:flex;align-items:center;gap:30px;padding:24px 34px;background:rgba(255,255,255,.06);border:1px solid rgba(226,194,127,.4);border-radius:16px}
   .qr{flex:none;width:160px;height:160px;padding:8px;background:#fff;border-radius:8px}
   .qr img{display:block;width:100%;height:100%}
   .otxt{display:flex;flex-direction:column;gap:4px}
@@ -108,8 +108,8 @@ const NIGHT = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
   .o1{font-size:24px;letter-spacing:.04em;color:#CBD8EA;line-height:34px}
   .o3{font-size:17px;letter-spacing:.06em;color:#93A7C6;line-height:26px}
   .wish{margin-top:auto;font-family:${SERIF};font-size:27px;letter-spacing:.12em;color:#A7B8D2;text-align:center;line-height:36px;text-indent:.12em}
-  .foot{margin-top:22px;display:flex;align-items:center;justify-content:center;gap:20px}
-  .foot img{height:60px;width:auto;display:block}
+  .foot{margin-top:auto;display:flex;align-items:center;justify-content:center;gap:20px}
+  .foot img{height:66px;width:auto;display:block}
   .foot small{font-size:15px;letter-spacing:.26em;color:#8EA0BC;line-height:18px}
 </style></head><body>
 <div class="card">
@@ -117,17 +117,16 @@ const NIGHT = `<!DOCTYPE html><html><head><meta charset="utf-8"><style>
   <div class="orn"><i></i><b>结 业 日</b><i></i></div>
   <h1>集训最后一天<br><em>有份惊喜只给你</em></h1>
   <div class="rule"></div>
-  <p class="body">打开「砺蕴教务系统」，有一份只属于你的<br>结业小惊喜——先不剧透，打开就知道。</p>
+  <p class="body">打开「砺蕴教务系统」，有一份只属于你的<br>结业小惊喜——打开就知道。</p>
   <div class="open">
     <div class="qr"><img src="${qr}" alt="扫码打开"></div>
     <div class="otxt">
       <div class="ok">打 开 方 式</div>
       <div class="o2">liyun2026.top</div>
-      <div class="o1">微信扫码 / 浏览器打开</div>
+      <div class="o1">浏览器打开</div>
       <div class="o3">用本人学生账号登录 · 惊喜在首页</div>
     </div>
   </div>
-  <div class="wish">愿你把熬过的夜，都变成考场上的光。</div>
   <div class="foot"><img src="${plate}" alt="博艺 · 砺蕴"><small>2027 届考前集训 · 结业纪念</small></div>
 </div></body></html>`;
 
